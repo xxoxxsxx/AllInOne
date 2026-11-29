@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { actionNoticeHref } from "@/lib/action-notice";
 import {
   createConfigItem,
   deleteConfigItem,
@@ -21,22 +22,8 @@ function getString(formData: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-function redirectToConfig(input: {
-  message?: string;
-  error?: string;
-}) {
-  const search = new URLSearchParams();
-
-  if (input.message) {
-    search.set("message", input.message);
-  }
-
-  if (input.error) {
-    search.set("error", input.error);
-  }
-
-  const query = search.toString();
-  redirect(query ? `/config?${query}` : "/config");
+function redirectToConfig(input: { message: string } | { error: string }): never {
+  redirect(actionNoticeHref("/config", input));
 }
 
 export async function createConfigAction(formData: FormData) {

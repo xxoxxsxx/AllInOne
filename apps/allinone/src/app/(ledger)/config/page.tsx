@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ActionFlash } from "@/components/action-toast";
 import { ConfigSection } from "@/components/ledger/config-section";
 import { ResellerPackagePriceMatrix } from "@/components/ledger/reseller-package-price-matrix";
 import { listConfigItems } from "@/lib/ledger/config";
@@ -7,8 +8,11 @@ import { listResellerPackagePrices } from "@/lib/ledger/pricing";
 
 export const dynamic = "force-dynamic";
 
-export default async function ConfigPage() {
-  const [packages, resellers, platforms, prices] = await Promise.all([
+export default async function ConfigPage({ searchParams }: {
+  searchParams: Promise<{ message?: string; error?: string; notice?: string }>;
+}) {
+  const [sp, packages, resellers, platforms, prices] = await Promise.all([
+    searchParams,
     listConfigItems("package"),
     listConfigItems("reseller"),
     listConfigItems("platform"),
@@ -56,6 +60,12 @@ export default async function ConfigPage() {
           </div>
         </header>
 
+        <ActionFlash
+          text={sp.error ?? sp.message ?? ""}
+          tone={sp.error ? "error" : "success"}
+          receipt={sp.notice}
+          className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm"
+        />
         <div className="mt-8 flex flex-col gap-6">
           <ConfigSection
             kind="package"

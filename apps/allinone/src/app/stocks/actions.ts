@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { actionNoticeHref } from "@/lib/action-notice";
 import { getDB } from "@/modules/stocks/store";
 import { checkStockFields, parseTarget } from "@/modules/stocks/levels";
 
@@ -16,13 +17,11 @@ function str(fd: FormData, key: string): string {
 
 function goHome(params: Record<string, string>): never {
   // 原版行为：操作后回到监控列表（/stocks），flash/error 经查询串展示。
-  const q = new URLSearchParams(params);
-  redirect(`/stocks${q.toString() ? `?${q}` : ""}`);
+  redirect(actionNoticeHref("/stocks", params));
 }
 
 function goStock(id: string | number, params: Record<string, string>, hash?: string): never {
-  const q = new URLSearchParams(params);
-  redirect(`/stocks/${id}${q.toString() ? `?${q}` : ""}${hash ? `#${hash}` : ""}`);
+  redirect(actionNoticeHref(`/stocks/${id}`, params, hash));
 }
 
 

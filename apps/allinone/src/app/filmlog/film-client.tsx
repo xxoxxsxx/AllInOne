@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { showToast } from "@/components/action-toast";
 import type { FilmInput, FilmRoll } from "@/lib/filmlog/store";
 import { advanceRollAction, deleteImageAction, deleteRollAction, saveRollAction, uploadImageAction, type Result } from "./actions";
 
@@ -97,7 +98,7 @@ export function FilmClient({ rolls, today, options }: { rolls: FilmRoll[]; today
     {rolls.length > 0 && <details className="fl-insights"><summary>统计 · 本年拍完 {rolls.filter(r => r.finishedAt.startsWith(today.slice(0,4) + "-")).length} 卷</summary><p>胶卷型号：{ranking(rolls.map(r => [r.brand,r.film].filter(Boolean).join(" ")))}</p><p>相机：{ranking(rolls.map(r => r.camera))}</p><p>冲洗店铺：{ranking(rolls.map(r => r.lab))}</p></details>}
 
     {(expired > 0 || soon > 0) && <p className="fl-alert">库存中 {expired > 0 && `${expired} 卷已过期`}{expired > 0 && soon > 0 && "，"}{soon > 0 && `${soon} 卷将在半年内过期`}。过期胶卷仍可继续记录和拍摄。</p>}
-    {error && <p className="fl-alert fl-alert-error" role="alert">{error}</p>}
+    {!editing && error && <p className="fl-alert fl-alert-error" role="alert">{error}</p>}
 
     {editing && <section className="fl-editor" aria-label={editing === "new" ? "新增胶卷" : "编辑胶卷"}>
       <div className="fl-editor-head"><h2>{editing === "new" ? "记录一卷胶卷" : "编辑胶卷"}</h2><button className="fl-btn fl-ghost" onClick={() => {setEditing(null);setError("");}}>关闭 ✕</button></div>
@@ -118,7 +119,10 @@ export function FilmClient({ rolls, today, options }: { rolls: FilmRoll[]; today
             fd.delete("new_options");
           }
         }
-        execute(() => saveRollAction(fd), () => setEditing(null)); }}>
+        execute(() => saveRollAction(fd), () => {
+          setEditing(null);
+          showToast(fd.has("new_options") ? "胶卷和新选项已保存。" : "胶卷已保存。");
+        }); }}>
         {editing !== "new" && <input type="hidden" name="id" value={editing.id} />}
         <div className="fl-form-grid">
           {groups.map(group => <fieldset key={group.title} className="fl-fieldset"><legend>{group.title}</legend>
@@ -131,7 +135,8 @@ export function FilmClient({ rolls, today, options }: { rolls: FilmRoll[]; today
           <fieldset className="fl-fieldset fl-fieldset-note"><legend>备注</legend><label className="fl-span"><textarea name="note" rows={4} placeholder="这卷拍了什么？记录地点、故事或冲洗细节。" defaultValue={editing === "new" ? "" : editing.note} /></label>
           </fieldset>
         </div>
-        <div className="fl-editor-foot"><button type="button" className="fl-btn fl-ghost" onClick={() => setEditing(null)}>取消</button><button type="submit" className="fl-btn fl-primary" disabled={pending}>{pending ? "保存中…" : "保存胶卷"}</button></div>
+        {error && <p className="fl-alert fl-alert-error" role="alert">{error}</p>}
+        <div className="fl-editor-foot"><button type="button" className="fl-btn fl-ghost" onClick={() => { setEditing(null); setError(""); }}>取消</button><button type="submit" className="fl-btn fl-primary" disabled={pending}>{pending ? "保存中…" : "保存胶卷"}</button></div>
       </form>
     </section>}
 

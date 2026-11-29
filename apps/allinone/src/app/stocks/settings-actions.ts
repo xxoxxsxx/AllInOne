@@ -5,8 +5,10 @@
 // 渠道动作已迁至 /channels 全局推送渠道页（src/app/channels/actions.ts）。
 
 import { revalidatePath } from "next/cache";
-import { saveModulePolicy } from "@/lib/channels/module-policy";
 import { redirect } from "next/navigation";
+
+import { actionNoticeHref } from "@/lib/action-notice";
+import { saveModulePolicy } from "@/lib/channels/module-policy";
 
 import { getDB, now as nowText, quoteSourceOf, saveQuoteSource, validWindow, queryWindows } from "@/modules/stocks/store";
 import { checkProxy, testProxy } from "@/modules/stocks/notify";
@@ -23,13 +25,11 @@ function has(fd: FormData, key: string): boolean {
 }
 
 function goSettings(params: Record<string, string>): never {
-  const q = new URLSearchParams(params);
-  redirect(`/stocks/settings${q.toString() ? `?${q}` : ""}`);
+  redirect(actionNoticeHref("/stocks/settings", params));
 }
 
 function goSchedule(params: Record<string, string>): never {
-  const q = new URLSearchParams(params);
-  redirect(`/stocks/schedule${q.toString() ? `?${q}` : ""}`);
+  redirect(actionNoticeHref("/stocks/schedule", params));
 }
 
 // 仅保存股票业务的推送策略，不修改全局渠道配置或其他业务策略。

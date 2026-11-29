@@ -17,7 +17,8 @@ import { levelUsage, timezoneValue } from "@/modules/stocks/windows";
 import { displayClock } from "@/modules/stocks/tz";
 import { flashText, money, statusText } from "../display";
 import { levelActionAction, levelAddAction, levelUpdateAction, stockDeleteAction, stockUpdateAction } from "../actions";
-import { Flash, StockDialog } from "../stocks-client";
+import { ActionFlash } from "@/components/action-toast";
+import { StockDialog } from "../stocks-client";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function StockPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ flash?: string; error?: string; edit?: string; updated?: string }>;
+  searchParams: Promise<{ flash?: string; error?: string; edit?: string; updated?: string; notice?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -111,7 +112,7 @@ export default async function StockPage({
 
   return (
     <div>
-      <Flash text={sp.error ?? flashText(sp.flash ?? "")} />
+      <ActionFlash className="info-strip" text={sp.error ?? flashText(sp.flash ?? "")} tone={sp.error ? "error" : "success"} receipt={sp.notice} />
 
       <div className="stock-add-shortcut">
         <button className="primary add-stock-button" type="button" data-add-stock="true">
@@ -220,7 +221,7 @@ export default async function StockPage({
         ) : (
           levels.map((l) => (
             <div className={`level-card level-${l.Side}`} id={`level-${l.ID}`} key={l.ID}>
-              {updatedID === l.ID ? <Flash text="提醒已保存。" /> : null}
+              {updatedID === l.ID ? <ActionFlash className="info-strip" text="提醒已保存。" receipt={sp.notice} /> : null}
               <div className="level-heading">
                 <span className="side-badge">{l.Side === "review" ? "↓ 重新评估" : l.Side === "buy" ? "↓ 买入提醒" : "↑ 卖出提醒"}</span>
                 <span className={`status-pill${l.Enabled ? "" : " is-off"}`}>{l.Enabled ? "每次命中提醒" : "已暂停"}</span>

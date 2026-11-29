@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { showToast } from "@/components/action-toast";
 import type {
   Account,
   Batch,
@@ -106,7 +107,6 @@ export default function FundingClient() {
   const [changes, setChanges] = useState<Change[]>([]);
   const [tab, setTab] = useState("overview");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
@@ -174,7 +174,6 @@ export default function FundingClient() {
     );
     setModal(kind);
     setError("");
-    setNotice("");
     setIdempotency(requestKey());
   }
   function changeAllocations(next: typeof allocations) {
@@ -298,8 +297,8 @@ export default function FundingClient() {
         body: JSON.stringify(payload),
       });
       setModal(null);
-      setNotice("已保存，金额与进度已更新。");
-      await load();
+      showToast(modal === "account" ? "账户已保存。" : modal === "goal" ? "目标已保存。" : "已保存。");
+      await load().catch(() => setError("已保存，但列表刷新失败，请重新加载。"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "操作失败");
     } finally {
@@ -605,11 +604,6 @@ export default function FundingClient() {
           >
             重新加载
           </button>
-        </div>
-      )}
-      {notice && (
-        <div className="fund-success" role="status">
-          {notice}
         </div>
       )}
       {loading ? (

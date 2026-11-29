@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ActionFlash } from "@/components/action-toast";
 import { apiKeyOf, getDB, getQuotaStatus, notificationSettings, quoteSourceOf, queryWindows, windowDuration } from "@/modules/stocks/store";
 import { normalizeQuoteProvider, QUOTE_PROVIDER_LABELS } from "@/modules/stocks/quote";
 import { getChannelConfig, summarizeChannels } from "@/lib/channels/center";
@@ -15,7 +16,6 @@ import {
   saveProxyAction,
   saveNotificationPolicyAction,
 } from "../settings-actions";
-import { Flash } from "../stocks-client";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export const metadata = { title: "行情设置 · TickerSentry" };
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ result?: string; error?: string }>;
+  searchParams: Promise<{ result?: string; error?: string; notice?: string }>;
 }) {
   const sp = await searchParams;
   const db = getDB();
@@ -73,7 +73,12 @@ export default async function SettingsPage({
           <p className="ui-subtitle">管理行情来源、股票自动推送、网络代理和配置备份。渠道凭据在全局推送渠道页统一配置。</p>
         </div>
       </div>
-      <Flash text={sp.error ?? notices[sp.result ?? ""] ?? ""} />
+      <ActionFlash
+        className="info-strip"
+        text={sp.error ?? notices[sp.result ?? ""] ?? ""}
+        tone={sp.error ? "error" : sp.result === "unchanged" ? "info" : "success"}
+        receipt={sp.notice}
+      />
       <div className="settings-index" aria-label="设置分区">
         <a href="#market-title">行情来源</a>
         <a href="#proxy-title">网络代理</a>

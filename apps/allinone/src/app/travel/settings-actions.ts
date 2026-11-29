@@ -17,7 +17,7 @@ export async function saveAmapSettingsAction(key: string, clear: boolean): Promi
       saveAmapKey(db, trimmed);
     }
     revalidatePath("/travel");
-    revalidatePath("/preferences");
+    revalidatePath("/travel/settings");
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "保存失败" };

@@ -488,13 +488,3 @@
 :where(.ts-shell) .session-prices .session-price small { display: inline; font-size: 11px; font-weight: 500; }
 :where(.ts-shell) .session-prices .session-price b { display: block; margin-top: 4px; color: var(--ink); font-size: 24px; font-weight: 750; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 :where(.ts-shell) #results td[data-label="今开 USD"], :where(.ts-shell) #results td[data-label="昨收 USD"] { color: var(--ink); font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
-
-/* Completion notices float as transient toasts instead of staying inline. */
-:where(.ts-shell) .toast-stack { position: fixed; top: 18px; left: 0; right: 0; z-index: 80; display: grid; gap: 10px; width: min(380px, calc(100vw - 36px)); margin: 0 auto; pointer-events: none; }
-:where(.ts-shell) .toast { pointer-events: auto; display: flex; align-items: start; gap: 10px; padding: 13px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--surface); box-shadow: 0 16px 34px #1b35351f, 0 3px 8px #1b353512; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.6; animation: toast-in .22s ease; }
-:where(.ts-shell) .toast span { min-width: 0; overflow-wrap: anywhere; }
-:where(.ts-shell) .toast button { flex: none; margin-left: auto; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 18px; font-weight: 700; line-height: 1.2; }
-:where(.ts-shell) .toast button:hover { color: var(--ink); }
-:where(.ts-shell) .toast.is-leaving { opacity: 0; transform: translateY(-8px); transition: opacity .3s ease, transform .3s ease; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { :where(.ts-shell) .toast { animation: none; } :where(.ts-shell) .toast.is-leaving { transition: none; } }

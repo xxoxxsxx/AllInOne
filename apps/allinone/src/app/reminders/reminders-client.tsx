@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { showToast } from "@/components/action-toast";
 import { nextFires, parseCron } from "@/lib/reminders/cron";
 import {
   INTERVAL_UNIT_LABELS,
@@ -499,13 +500,17 @@ export function RemindersClient({ initialReminders }: { initialReminders: Remind
     const fd = new FormData();
     for (const s of staged) fd.append("images", s.file);
     startSave(async () => {
-      const res = await saveReminderAction(payload, fd);
-      if (res.ok) {
+      try {
+        const res = await saveReminderAction(payload, fd);
+        if (!res.ok) {
+          setMessage({ tone: "error", text: res.error });
+          return;
+        }
         closeEditor();
-        setMessage({ tone: "ok", text: editingId !== null ? "提醒已保存。" : "提醒已创建。" });
+        showToast(editingId !== null ? "提醒已保存。" : "提醒已创建。");
         router.refresh();
-      } else {
-        setMessage({ tone: "error", text: res.error });
+      } catch {
+        setMessage({ tone: "error", text: "未能确认保存结果，请检查提醒列表后再重试。" });
       }
     });
   };
@@ -609,7 +614,7 @@ export function RemindersClient({ initialReminders }: { initialReminders: Remind
         </div>
       </header>
 
-      {message && <p className={`rem-feedback is-${message.tone}`} role="status">{message.text}</p>}
+      {!editorOpen && message && <p className={`rem-feedback is-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
 
       {editorOpen && (
         <section className="rem-editor" aria-label={editingId !== null ? "编辑提醒" : "新建提醒"}>
@@ -691,6 +696,7 @@ export function RemindersClient({ initialReminders }: { initialReminders: Remind
             </button>
           </div>
 
+          {message && <p className={`rem-feedback is-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
           <div className="rem-editor-footer">
             <label className="rem-enabled-toggle">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 
+import { showToast } from "@/components/action-toast";
 import {
   MAX_FILES_PER_DOCUMENT,
   STATUS_LABELS,
@@ -790,15 +791,21 @@ function ManageModal(props: {
   const [categoryName, setCategoryName] = useState("");
   const { overlayRef, requestClose, onBackdropMouseDown } = useOverlayDialog(onClose, busy);
 
-  async function run(fn: () => Promise<{ ok: true } | { ok: false; error: string }>) {
+  async function run(fn: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
       const res = await fn();
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) {
+        setError(res.error);
+        return false;
+      }
+      showToast(success, "success", overlayRef.current ?? undefined);
       router.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "操作失败");
+      return true;
+    } catch {
+      setError("未能确认操作结果，请检查列表后再重试。");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -828,7 +835,7 @@ function ManageModal(props: {
                 type="button"
                 className="docs-mini-btn"
                 disabled={busy || !holderName.trim()}
-                onClick={async () => { await run(() => createHolderAction(holderName)); setHolderName(""); }}
+                onClick={async () => { if (await run(() => createHolderAction(holderName), "持有人已添加。")) setHolderName(""); }}
               >
                 添加
               </button>
@@ -844,12 +851,12 @@ function ManageModal(props: {
                       disabled={busy}
                       onClick={() => {
                         const name = window.prompt("重命名持有人", h.name);
-                        if (name && name.trim()) void run(() => renameHolderAction(h.id, name));
+                        if (name && name.trim()) void run(() => renameHolderAction(h.id, name), "持有人名称已更新。");
                       }}
                     >
                       重命名
                     </button>
-                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除持有人「${h.name}」？其证件会保留为未指定。`)) void run(() => deleteHolderAction(h.id)); }}>
+                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除持有人「${h.name}」？其证件会保留为未指定。`)) void run(() => deleteHolderAction(h.id), "持有人已删除。"); }}>
                       删除
                     </button>
                   </span>
@@ -866,7 +873,7 @@ function ManageModal(props: {
                 type="button"
                 className="docs-mini-btn"
                 disabled={busy || !categoryName.trim()}
-                onClick={async () => { await run(() => createCategoryAction(categoryName)); setCategoryName(""); }}
+                onClick={async () => { if (await run(() => createCategoryAction(categoryName), "分类已添加。")) setCategoryName(""); }}
               >
                 添加
               </button>
@@ -882,12 +889,12 @@ function ManageModal(props: {
                       disabled={busy}
                       onClick={() => {
                         const name = window.prompt("重命名分类", c.name);
-                        if (name && name.trim()) void run(() => renameCategoryAction(c.id, name));
+                        if (name && name.trim()) void run(() => renameCategoryAction(c.id, name), "分类名称已更新。");
                       }}
                     >
                       重命名
                     </button>
-                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除分类「${c.name}」？其证件会保留为未分类。`)) void run(() => deleteCategoryAction(c.id)); }}>
+                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除分类「${c.name}」？其证件会保留为未分类。`)) void run(() => deleteCategoryAction(c.id), "分类已删除。"); }}>
                       删除
                     </button>
                   </span>
@@ -902,7 +909,7 @@ function ManageModal(props: {
                 <li key={t.id}>
                   <span>{t.name}</span>
                   <span className="docs-manage-actions">
-                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除标签「${t.name}」？`)) void run(() => deleteTagAction(t.id)); }}>
+                    <button type="button" className="docs-mini-btn docs-mini-danger" disabled={busy} onClick={() => { if (window.confirm(`删除标签「${t.name}」？`)) void run(() => deleteTagAction(t.id), "标签已删除。"); }}>
                       删除
                     </button>
                   </span>

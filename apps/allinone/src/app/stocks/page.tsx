@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ActionFlash } from "@/components/action-toast";
 import {
   apiKeyOf,
   getDB,
@@ -19,7 +20,7 @@ import { dateKey, displayClock } from "@/modules/stocks/tz";
 import type { Level } from "@/modules/stocks/store";
 import { flashText, money, statusText } from "./display";
 import { stockReferenceAction } from "./actions";
-import { Flash, LevelToggleForm, RunNowButton, StockDialog, WatchFilter } from "./stocks-client";
+import { LevelToggleForm, RunNowButton, StockDialog, WatchFilter } from "./stocks-client";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export const metadata = { title: "监控列表 · TickerSentry" };
 export default async function StocksHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ flash?: string; error?: string }>;
+  searchParams: Promise<{ flash?: string; error?: string; notice?: string }>;
 }) {
   const sp = await searchParams;
   const db = getDB();
@@ -143,7 +144,7 @@ export default async function StocksHomePage({
           {sp.error}
         </p>
       ) : null}
-      <Flash text={flashText(sp.flash ?? "")} />
+      <ActionFlash className="info-strip" text={flashText(sp.flash ?? "")} receipt={sp.notice} />
 
       <section className="overview-hero ui-heading">
         <div>

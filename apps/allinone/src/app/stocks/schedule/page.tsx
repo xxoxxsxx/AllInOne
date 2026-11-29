@@ -1,3 +1,4 @@
+import { ActionFlash } from "@/components/action-toast";
 import { defaultAlerts, getDB, overnight, queryWindows, schedules, windowText } from "@/modules/stocks/store";
 import { nextFireForSchedule } from "@/modules/stocks/next-fire";
 import { timezoneValue } from "@/modules/stocks/windows";
@@ -12,7 +13,6 @@ import {
   windowToggleAction,
   zoneAction,
 } from "../settings-actions";
-import { Flash } from "../stocks-client";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export const metadata = { title: "查询时间 · TickerSentry" };
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ flash?: string; error?: string }>;
+  searchParams: Promise<{ flash?: string; error?: string; notice?: string }>;
 }) {
   const sp = await searchParams;
   const db = getDB();
@@ -41,7 +41,7 @@ export default async function SchedulePage({
 
   return (
     <div>
-      <Flash text={sp.error ?? flashText(sp.flash ?? "")} />
+      <ActionFlash className="info-strip" text={sp.error ?? flashText(sp.flash ?? "")} tone={sp.error ? "error" : "success"} receipt={sp.notice} />
 
       <div className="page-head ui-heading">
         <div>

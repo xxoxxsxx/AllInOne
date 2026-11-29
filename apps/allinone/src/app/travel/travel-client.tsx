@@ -11,6 +11,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "r
 import type { Map as LeafletMap, LayerGroup, Polyline, TileLayer } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+import { showToast } from "@/components/action-toast";
 import type { SearchPlace } from "@/lib/travel/search-types";
 import type { Place, TransportLeg, Trip } from "@/lib/travel/db";
 import { storageToTile, tileToStorage, type TileId } from "@/lib/travel/coordinates";
@@ -1283,11 +1284,16 @@ function TransportRow({
     });
   };
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string }>) => {
+  const act = (fn: () => Promise<{ ok: boolean; error?: string }>, success?: string) => {
+    setErr(null);
     startTransitionT(async () => {
-      const r = await fn();
-      if (!r.ok) setErr(r.error ?? "操作失败");
-      else setErr(null);
+      try {
+        const r = await fn();
+        if (!r.ok) setErr(r.error ?? "操作失败");
+        else if (success) showToast(success);
+      } catch {
+        setErr("未能确认操作结果，请刷新页面检查。");
+      }
     });
   };
 
@@ -1339,7 +1345,6 @@ function TransportRow({
             fromName={fromName}
             toName={toName}
             firstOption={options.length === 0}
-            act={act}
           />
           <div className="t-transport-panel-foot">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>收起</button>
@@ -1363,7 +1368,7 @@ function TransportOptionRow({
   preferred: boolean;
   pending: boolean;
   onSetPreferred: () => void;
-  act: (fn: () => Promise<{ ok: boolean; error?: string }>) => void;
+  act: (fn: () => Promise<{ ok: boolean; error?: string }>, success?: string) => void;
 }) {
   const [mode, setMode] = useState(option.mode);
   const [duration, setDuration] = useState(option.duration);
@@ -1405,7 +1410,7 @@ function TransportOptionRow({
           type="button"
           className="btn btn-secondary btn-sm"
           disabled={pending || !mode.trim()}
-          onClick={() => act(() => updateTransportAction(option.id, { mode, duration, cost, note }))}
+          onClick={() => act(() => updateTransportAction(option.id, { mode, duration, cost, note }), "交通方案已保存。")}
         >
           保存修改
         </button>
@@ -1421,7 +1426,6 @@ function TransportAddRow({
   fromName,
   toName,
   firstOption,
-  act,
 }: {
   tripId: number;
   fromId: number;
@@ -1429,12 +1433,12 @@ function TransportAddRow({
   fromName: string;
   toName: string;
   firstOption: boolean;
-  act: (fn: () => Promise<{ ok: boolean; error?: string }>) => void;
 }) {
   const [mode, setMode] = useState("");
   const [duration, setDuration] = useState("");
   const [cost, setCost] = useState("");
   const [note, setNote] = useState("");
+  const [error, setError] = useState("");
   const [pendingAdd, startTransitionAdd] = useTransition();
   const ready = mode.trim() !== "" && !pendingAdd;
   return (
@@ -1450,13 +1454,23 @@ function TransportAddRow({
         type="button"
         className="btn btn-secondary btn-sm"
         disabled={!ready}
-        onClick={() => startTransitionAdd(async () => {
-          const r = await addTransportAction(tripId, fromId, toId, { mode, duration, cost, note, preferred: firstOption });
-          if (r.ok) { setMode(""); setDuration(""); setCost(""); setNote(""); }
-        })}
+        onClick={() => {
+          setError("");
+          startTransitionAdd(async () => {
+            try {
+              const r = await addTransportAction(tripId, fromId, toId, { mode, duration, cost, note, preferred: firstOption });
+              if (!r.ok) { setError(r.error ?? "交通方案添加失败"); return; }
+              setMode(""); setDuration(""); setCost(""); setNote("");
+              showToast("交通方案已添加。");
+            } catch {
+              setError("未能确认添加结果，请检查列表后再重试。");
+            }
+          });
+        }}
       >
-        ＋ 添加方案
+        {pendingAdd ? "添加中…" : "＋ 添加方案"}
       </button>
+      {error && <p role="alert" className="t-transport-error">{error}</p>}
     </div>
   );
 }
@@ -1476,6 +1490,7 @@ function RouteColorControl({ tripId, fromId, toId, color }: {
     try {
       const result = await setRouteColorAction(tripId, fromId, toId, value);
       if (!result.ok) setError(result.error || "颜色保存失败");
+      else showToast(value ? "连线颜色已保存。" : "已恢复当天颜色。");
     } catch { setError("请求失败，请重试"); }
     finally { lock.current = false; setSaving(false); }
   };

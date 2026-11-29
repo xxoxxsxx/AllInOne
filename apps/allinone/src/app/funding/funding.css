@@ -166,10 +166,6 @@
   border-radius: 8px;
   margin: 16px 0;
 }
-.fund-success {
-  color: var(--ok);
-  padding: 8px 0;
-}
 .fund-empty {
   padding: 28px;
   text-align: center;

@@ -5,6 +5,7 @@
 // 配置保存在全局推送渠道中心，证件夹与提醒事项共用。保存只提交变化且非空的文本字段。
 
 import { useRef, useState, useTransition } from "react";
+import { showToast } from "@/components/action-toast";
 import type { ChannelConfig } from "@/modules/stocks/notify";
 import "../documents/settings/reminder-panel.css";
 
@@ -98,13 +99,17 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
       for (const key of textKeys) {
         if (form[key].trim() !== "" && form[key] !== savedForm.current[key]) input[key] = form[key];
       }
-      const res = await saveChannelsAction(input);
-      if (res.ok) {
-        applySaved(res.channels, res.config);
-        setChannelMessage({ tone: "ok", text: "渠道配置已保存（留空字段保持原值）。" });
-      } else {
-        setSummary(res.channels);
-        setChannelMessage({ tone: "error", text: res.error });
+      try {
+        const res = await saveChannelsAction(input);
+        if (res.ok) {
+          applySaved(res.channels, res.config);
+          showToast("全局推送渠道配置已保存。");
+        } else {
+          setSummary(res.channels);
+          setChannelMessage({ tone: "error", text: res.error });
+        }
+      } catch {
+        setChannelMessage({ tone: "error", text: "未能确认保存结果，请刷新页面检查。" });
       }
     });
   };
@@ -113,11 +118,15 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
     setChannelNoticeTarget(null);
     setChannelMessage(null);
     startTest(async () => {
-      const res = await testChannelsAction();
-      if (res.ok) {
-        setChannelMessage({ tone: res.status === "成功" ? "ok" : "error", text: `测试结果：${res.status}\n${channelLines(res.channels)}` });
-      } else {
-        setChannelMessage({ tone: "error", text: `${res.error}${res.channels.length ? `\n${channelLines(res.channels)}` : ""}` });
+      try {
+        const res = await testChannelsAction();
+        if (res.ok) {
+          setChannelMessage({ tone: res.status === "成功" ? "ok" : "error", text: `测试结果：${res.status}\n${channelLines(res.channels)}` });
+        } else {
+          setChannelMessage({ tone: "error", text: `${res.error}${res.channels.length ? `\n${channelLines(res.channels)}` : ""}` });
+        }
+      } catch {
+        setChannelMessage({ tone: "error", text: "未能获取测试结果，请在接收端确认。" });
       }
     });
   };
@@ -134,6 +143,8 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
             ? { tone: "ok", text: `${name} 测试推送已发送，请在接收端确认送达。` }
             : { tone: "error", text: `${name}：${res.error}` },
         );
+      } catch {
+        setChannelMessage({ tone: "error", text: "未能获取测试结果，请在接收端确认。" });
       } finally {
         setTestingName(null);
       }
@@ -145,12 +156,16 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
     setChannelNoticeTarget(name);
     setChannelMessage(null);
     startSaveChannels(async () => {
-      const res = await clearChannelAction(name);
-      if (res.ok) {
-        applySaved(res.channels, res.config);
-        setChannelMessage({ tone: "ok", text: `已清除 ${name} 配置。` });
-      } else {
-        setChannelMessage({ tone: "error", text: res.error });
+      try {
+        const res = await clearChannelAction(name);
+        if (res.ok) {
+          applySaved(res.channels, res.config);
+          setChannelMessage({ tone: "ok", text: `已清除 ${name} 配置。` });
+        } else {
+          setChannelMessage({ tone: "error", text: res.error });
+        }
+      } catch {
+        setChannelMessage({ tone: "error", text: "未能确认清除结果，请刷新页面检查。" });
       }
     });
   };

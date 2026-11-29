@@ -6,6 +6,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { showToast } from "@/components/action-toast";
 import "./reminder-panel.css";
 
 import { runReminderNowAction, saveReminderSettingsAction, testReminderAction, type DocumentChannelSelection } from "../reminders-actions";
@@ -61,23 +62,27 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
   const [savedSelection, setSavedSelection] = useState<DocumentChannelSelection>(initialSelection);
   const [settings, setSettings] = useState<SettingsView>(initialSettings);
   const [savedSettings, setSavedSettings] = useState<SettingsView>(initialSettings);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ target: "schedule" | "channels"; tone: "ok" | "error"; text: string } | null>(null);
   const [lastRun, setLastRun] = useState<RunView | null>(null);
   const [saving, startSave] = useTransition();
   const [running, startRun] = useTransition();
 
-  const save = (): void => {
+  const save = (target: "schedule" | "channels"): void => {
     setMessage(null);
     startSave(async () => {
-      const res = await saveReminderSettingsAction(settings.enabled, settings.hour, selection);
-      if (res.ok) {
+      try {
+        const res = await saveReminderSettingsAction(settings.enabled, settings.hour, selection);
+        if (!res.ok) {
+          setMessage({ target, tone: "error", text: res.error });
+          return;
+        }
         setSettings(res.settings);
         setSavedSettings(res.settings);
         setSelection(res.selection);
         setSavedSelection(res.selection);
-        setMessage({ tone: "ok", text: `已保存：${res.settings.enabled ? "开启" : "关闭"}，${hourLabel(res.settings.hour)}` });
-      } else {
-        setMessage({ tone: "error", text: res.error });
+        showToast("证件夹提醒设置和推送渠道已保存。");
+      } catch {
+        setMessage({ target, tone: "error", text: "未能确认保存结果，请刷新页面检查。" });
       }
     });
   };
@@ -85,21 +90,29 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
   const runNow = (): void => {
     setMessage(null);
     startRun(async () => {
-      const res = await runReminderNowAction();
-      if (!res.ok) {
-        setMessage({ tone: "error", text: res.error });
-        return;
+      try {
+        const res = await runReminderNowAction();
+        if (!res.ok) {
+          setMessage({ target: "schedule", tone: "error", text: res.error });
+          return;
+        }
+        setLastRun(res.result);
+        if (res.result.lastSentDate) setSettings((s) => ({ ...s, lastSentDate: res.result.lastSentDate }));
+      } catch {
+        setMessage({ target: "schedule", tone: "error", text: "未能获取检查结果。" });
       }
-      setLastRun(res.result);
-      if (res.result.lastSentDate) setSettings((s) => ({ ...s, lastSentDate: res.result.lastSentDate }));
     });
   };
 
   const testChannels = (): void => {
     setMessage(null);
     startRun(async () => {
-      const res = await testReminderAction();
-      setMessage({ tone: res.ok ? "ok" : "error", text: `${res.ok ? `测试推送：${res.status}` : res.error}${res.channels.length ? `\n${channelLines(res.channels)}` : ""}` });
+      try {
+        const res = await testReminderAction();
+        setMessage({ target: "channels", tone: res.ok ? "ok" : "error", text: `${res.ok ? `测试推送：${res.status}` : res.error}${res.channels.length ? `\n${channelLines(res.channels)}` : ""}` });
+      } catch {
+        setMessage({ target: "channels", tone: "error", text: "未能获取测试结果，请在接收端确认。" });
+      }
     });
   };
 
@@ -154,12 +167,12 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
             <button type="button" className="reminder-button reminder-button-secondary" onClick={runNow} disabled={pending || scheduleDirty}>
               {running ? "检查中…" : "立即检查"}
             </button>
-            <button type="button" className="reminder-button reminder-button-primary" onClick={save} disabled={pending}>
+            <button type="button" className="reminder-button reminder-button-primary" onClick={() => save("schedule")} disabled={pending}>
               {saving ? "保存中…" : "保存提醒设置"}
             </button>
           </div>
         </div>
-        {message && <p className={`reminder-feedback is-${message.tone}`} role="status">{message.text}</p>}
+        {message?.target === "schedule" && <p className={`reminder-feedback is-${message.tone}`} role="alert">{message.text}</p>}
         {lastRun && (
           <div className="reminder-run-result" aria-live="polite">
             <strong>上次检查结果</strong>
@@ -209,9 +222,10 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
         </div>
         <div className="reminder-actions">
           <button type="button" className="reminder-button reminder-button-secondary" onClick={testChannels} disabled={pending || scheduleDirty}>{running ? "发送中…" : "发送测试"}</button>
-          <button type="button" className="reminder-button reminder-button-primary" onClick={save} disabled={pending}>{saving ? "保存中…" : "保存提醒设置与渠道"}</button>
+          <button type="button" className="reminder-button reminder-button-primary" onClick={() => save("channels")} disabled={pending}>{saving ? "保存中…" : "保存提醒设置与渠道"}</button>
           <Link href="/channels" className="reminder-button reminder-button-secondary">前往全局推送渠道 →</Link>
         </div>
+        {message?.target === "channels" && <p className={`reminder-feedback is-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
       </section>
     </div>
   );

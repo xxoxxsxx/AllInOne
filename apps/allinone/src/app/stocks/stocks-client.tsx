@@ -11,9 +11,7 @@
 // - 导航高亮 → StocksNav（usePathname，SSR 即输出 aria-current，等价于 app.js 的
 //   aria-current 逻辑，路径映射为 /stocks 段）；
 // - 首页搜索/监控状态过滤 → WatchFilter（#stock-search / #stock-filter，逐条移植）；
-// - toast → 与 app.js 相同的 .toast-stack/.toast 命令式实现（沿用原版 class 与视觉）；
-// - data-flash 提示条 → Flash 组件（水合后转为 toast 并隐藏自身，等价于原版
-//   el.remove()，这里用 hidden 属性代替移除以保持 React DOM 一致）。
+// - 操作反馈由全站共用的提示组件显示。
 // run 页进行中轮询选择 meta refresh 方案（见 runs/[id]/page.tsx 注释），无需客户端 JS。
 
 import Link from "next/link";
@@ -21,65 +19,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useActionState, useRef, useState, useTransition } from "react";
 import type { FormEvent, SyntheticEvent } from "react";
 
+import { showToast } from "@/components/action-toast";
 import { levelToggleQuietAction, startRunAction, stockAddOnceAction } from "./actions";
-
-// —— toast（原版 app.js 的实现） ——
-let toastStack: HTMLDivElement | null = null;
-
-function toast(text: string): void {
-  if (!text) return;
-  if (!toastStack) {
-    toastStack = document.createElement("div");
-    toastStack.className = "toast-stack";
-    toastStack.setAttribute("role", "status");
-    toastStack.setAttribute("aria-live", "polite");
-  }
-  // A native <dialog> renders in the top layer, so host toasts inside it while open.
-  const host = document.querySelector("dialog[open]") ?? document.body;
-  if (toastStack.parentElement !== host) host.appendChild(toastStack);
-  const item = document.createElement("div");
-  item.className = "toast";
-  const label = document.createElement("span");
-  label.textContent = text;
-  const close = document.createElement("button");
-  close.type = "button";
-  close.setAttribute("aria-label", "关闭提示");
-  close.textContent = "×";
-  item.append(label, close);
-  toastStack.append(item);
-  let timer = 0;
-  const dismiss = () => {
-    window.clearTimeout(timer);
-    item.classList.add("is-leaving");
-    item.addEventListener("transitionend", () => item.remove(), { once: true });
-    window.setTimeout(() => item.remove(), 400);
-  };
-  close.addEventListener("click", dismiss);
-  timer = window.setTimeout(dismiss, 5000);
-}
-
-// —— data-flash 提示条：水合后转为 toast 并隐藏（原版为移除节点） ——
-export function Flash({ text }: { text: string }) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!text) return;
-    toast(text);
-    setShown(true);
-  }, [text]);
-  if (!text) return null;
-  return (
-    <p className="info-strip" role="status" data-flash hidden={shown}>
-      {text}
-    </p>
-  );
-}
 
 // —— 档位暂停/恢复（概览页）：页内直接执行，不跳转 ——
 // useActionState + 不重定向的 Server Action：提交后原地刷新档位状态，错误用 toast 提示。
 export function LevelToggleForm({ stockID, levelID, paused }: { stockID: number; levelID: number; paused: boolean }) {
   const [error, formAction, pending] = useActionState(levelToggleQuietAction, null as string | null);
   useEffect(() => {
-    if (error) toast(error);
+    if (error) showToast(error, "error");
   }, [error]);
   return (
     <form action={formAction}>
@@ -273,7 +221,8 @@ export function StockDialog() {
       }
       form.reset();
       setMessage("");
-      toast(`已添加 ${result.symbol}。可以继续添加下一只，关闭窗口后在列表设置提醒。`);
+      // Native dialogs are in the top layer, above any toast attached to the body.
+      showToast(`已添加 ${result.symbol}。可以继续添加下一只，关闭窗口后在列表设置提醒。`, "success", dialogRef.current ?? undefined);
       const symbol = form.elements.namedItem("symbol");
       if (symbol instanceof HTMLInputElement) symbol.focus();
     } catch (error) {
