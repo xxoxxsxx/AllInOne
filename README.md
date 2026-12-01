@@ -13,7 +13,7 @@
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Node](https://img.shields.io/badge/Node-22 LTS-339933)
 
-[快速开始](#-快速开始) · [工具一览](#-工具一览) · [亮点](#-为什么值得用) · [开发](#-开发)
+[快速开始](#-快速开始) · [工具一览](#-工具一览) · [亮点](#-为什么值得用) · [API 调用说明](API.md) · [开发](#-开发)
 
 </div>
 
@@ -66,7 +66,7 @@ docker compose pull && docker compose up -d
 docker pull ghcr.io/xxoxxsxx/allinone:main
 ```
 
-数据保存在 `/data` 卷（SQLite），健康检查内置 `GET /api/health`。推送到 `main` 后，Actions 会自动构建并发布新镜像，NAS 上 `compose pull` 一下就完成更新。
+数据保存在 `/data` 卷（SQLite），健康检查内置 `GET /api/health`。如需用脚本调用券商入金、提醒事项、股票配置或下载模块备份，见 [HTTP API 调用说明](API.md)。推送应用代码到 `main` 后，Actions 会自动构建并发布新镜像，NAS 上 `compose pull` 一下就完成更新。
 
 ## 🏗 架构一览
 
