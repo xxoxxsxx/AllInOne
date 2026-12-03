@@ -36,19 +36,28 @@ export default async function StatusPage() {
         <h1>工具状态</h1>
         <p className="ui-subtitle">状态来自服务端定期检查，“可访问”仅表示检查目标通过，不代表业务功能或通知链路正常。</p>
       </header>
-      <div className="status-list">
-        {rows.map(({ tool, state, checkedAt }) => (
-          <div className="status-item" key={tool.id}>
-            <div className="status-item-name">
-              <span className={"status-dot " + state} aria-hidden="true" />
-              {tool.name}
-            </div>
-            <span>{tool.lifecycle === "maintenance" ? "维护中" : STATUS_LABEL[state]}</span>
-            <span className="status-item-detail">
-              {tool.lifecycle === "maintenance" ? (tool.maintenanceMessage ?? "该工具正在维护中。") : formatTime(checkedAt)}
-            </span>
-          </div>
-        ))}
+      <div className="ui-panel">
+        <table aria-label="各工具的服务状态">
+          <thead><tr><th scope="col">工具</th><th scope="col">状态</th><th scope="col">最近检查</th></tr></thead>
+          <tbody>
+            {rows.map(({ tool, state, checkedAt }) => {
+              const maintenance = tool.lifecycle === "maintenance";
+              const indicator = maintenance ? "unknown" : state;
+              return (
+                <tr key={tool.id}>
+                  <td className="status-item-name">{tool.name}</td>
+                  <td className="status-label" data-state={indicator}>
+                    <span className={"status-dot " + indicator} aria-hidden="true" />
+                    {maintenance ? "维护中" : STATUS_LABEL[state]}
+                  </td>
+                  <td className="status-item-detail">
+                    {maintenance ? (tool.maintenanceMessage ?? "该工具正在维护中。") : formatTime(checkedAt)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

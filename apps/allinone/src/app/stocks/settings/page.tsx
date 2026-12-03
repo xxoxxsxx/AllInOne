@@ -68,7 +68,6 @@ export default async function SettingsPage({
     <div className="settings-page">
       <div className="page-head ui-heading">
         <div>
-          <span className="eyebrow ui-kicker">PREFERENCES</span>
           <h1>服务设置</h1>
           <p className="ui-subtitle">管理行情来源、股票自动推送、网络代理和配置备份。渠道凭据在全局推送渠道页统一配置。</p>
         </div>
@@ -89,7 +88,6 @@ export default async function SettingsPage({
       <section className="settings-group" aria-labelledby="market-title">
         <div className="settings-group-head">
           <div>
-            <span className="eyebrow">01 / MARKET DATA</span>
             <h2 id="market-title">行情来源</h2>
           </div>
           <p>选择行情源并配置对应的 API Key</p>
@@ -234,7 +232,6 @@ export default async function SettingsPage({
       <section className="settings-group" aria-labelledby="proxy-title">
         <div className="settings-group-head">
           <div>
-            <span className="eyebrow">02 / NETWORK</span>
             <h2 id="proxy-title">网络代理</h2>
           </div>
           <p>仅用于行情查询；推送渠道的代理在全局推送渠道页按渠道单独设置。</p>
@@ -305,7 +302,6 @@ export default async function SettingsPage({
       <section className="settings-group" aria-labelledby="channels-link-title">
         <div className="settings-group-head">
           <div>
-            <span className="eyebrow">03 / NOTIFICATIONS</span>
             <h2 id="channels-link-title">股票推送</h2>
           </div>
           <p>自动推送默认关闭；开启后向本模块勾选且全局启用的渠道发送。</p>
@@ -357,7 +353,6 @@ export default async function SettingsPage({
       <section className="settings-group" aria-labelledby="backup-title">
         <div className="settings-group-head">
           <div>
-            <span className="eyebrow">04 / BACKUP</span>
             <h2 id="backup-title">配置备份与恢复</h2>
           </div>
         </div>

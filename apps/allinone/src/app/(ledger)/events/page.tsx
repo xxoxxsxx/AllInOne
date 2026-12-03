@@ -82,55 +82,41 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   return (
     <main className="ledger-workspace">
-      <div className="flex min-w-0 flex-col gap-4">
-        <section className="rounded-[28px] border border-border bg-surface p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)] sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-accent">
-                CDK 台账
-              </p>
-              <h1 className="ui-title mt-3 font-semibold tracking-tight">
-                CDK 台账
-              </h1>
-              <p className="mt-4 max-w-3xl text-base leading-8 text-muted">
-                支持按日期、事件类型、CDK、备注内容、套餐类型、售卖平台和下游对象筛选，并可按当前条件计算基础毛利。CSV 导出严格复用当前筛选条件。
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/events/new"
-                className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-              >
-                新增事件
-              </Link>
-              <Link
-                href="/config"
-                className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-              >
-                基础配置
-              </Link>
-            </div>
+      <div className="flex min-w-0 flex-col">
+        <header className="ui-heading">
+          <div>
+            <h1>CDK 台账</h1>
+            <p className="ui-subtitle">
+              按日期、事件类型、CDK、备注、套餐、售卖平台和下游对象筛选，可按当前条件计算基础毛利；CSV 导出复用同一筛选条件。
+            </p>
           </div>
-
-          <div className="mt-6">
-            <EventFiltersForm
-              key={exportQuery || "empty"}
-              filters={filters}
-              hiddenFields={
-                <>
-                  <input type="hidden" name="pageSize" value={String(pageSize)} />
-                  <input type="hidden" name="page" value="1" />
-                </>
-              }
-              packages={packages}
-              platforms={platforms}
-              resellers={resellers}
-            />
+          <div className="ui-actions">
+            <Link href="/events/new" className="ui-button ui-primary">
+              新增事件
+            </Link>
+            <Link href="/config" className="ui-button">
+              基础配置
+            </Link>
           </div>
+        </header>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted">
-            <span>
+        <section className="ui-panel" aria-label="筛选与导出">
+          <EventFiltersForm
+            key={exportQuery || "empty"}
+            filters={filters}
+            hiddenFields={
+              <>
+                <input type="hidden" name="pageSize" value={String(pageSize)} />
+                <input type="hidden" name="page" value="1" />
+              </>
+            }
+            packages={packages}
+            platforms={platforms}
+            resellers={resellers}
+          />
+
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm text-muted">
+            <span className="tabular-nums">
               当前结果：{result.total} 条
               {result.total > 0
                 ? ` · 第 ${result.page}/${result.totalPages} 页`
@@ -139,23 +125,21 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
             {canExport ? (
               <a
                 href={`/events/export${exportQuery ? `?${exportQuery}` : ""}`}
-                className="inline-flex h-10 items-center justify-center rounded-2xl bg-accent px-4 text-sm font-medium text-white transition hover:opacity-90"
+                className="ui-button ui-primary"
               >
                 导出 CSV
               </a>
             ) : result.total > eventExportLimit ? (
-              <span className="inline-flex min-h-10 items-center rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+              <span className="rounded-lg bg-(--ui-warning)/10 px-3 py-2 text-(--ui-warning)">
                 当前结果超过 {eventExportLimit} 条，请缩小筛选范围后再导出
               </span>
             ) : (
-              <span className="inline-flex h-10 items-center justify-center rounded-2xl border border-dashed border-border px-4 text-sm text-muted">
-                没有可导出的数据
-              </span>
+              <span>没有可导出的数据</span>
             )}
           </div>
         </section>
 
-        <div className="ui-split ledger-results">
+        <div className="ui-split ledger-results mt-5">
           <EventList
             title={getEventListTitle(filters)}
             items={result.items}
@@ -165,8 +149,8 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
             headerActions={
               result.total > 0 ? (
                 <>
-                  <div className="flex items-center gap-2 rounded-2xl border border-border bg-white/85 p-1 text-sm">
-                    <span className="px-2 text-muted">每页</span>
+                  <div className="flex items-center gap-0.5 rounded-lg bg-(--ui-subtle) p-1 text-muted [--control-bg:transparent] [--control-border:transparent] [--control-hover:var(--ui-surface)] [--control-height:var(--ui-compact-height)] [--control-padding:4px_10px]">
+                    <span className="px-1.5">每页</span>
                     {eventPageSizeOptions.map((size) => (
                       <Link
                         key={size}
@@ -176,29 +160,29 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                         })}
                         className={
                           size === pageSize
-                            ? "inline-flex h-9 items-center justify-center rounded-xl bg-accent px-3 font-medium text-white"
-                            : "inline-flex h-9 items-center justify-center rounded-xl px-3 text-muted transition hover:text-accent"
+                            ? "ui-button [--control-bg:var(--ui-surface)] [--control-border:var(--ui-border)]"
+                            : "ui-button"
                         }
                       >
                         {size}
                       </Link>
                     ))}
-                    <span className="pr-2 text-muted">条</span>
+                    <span className="px-1.5">条</span>
                   </div>
 
-                  <span className="rounded-2xl border border-dashed border-border px-3 py-2 text-sm text-muted">
+                  <span className="text-sm text-muted tabular-nums">
                     第 {result.page} / {result.totalPages} 页
                   </span>
 
                   {hasPreviousPage ? (
                     <Link
                       href={buildEventsHref({ page: String(result.page - 1) })}
-                      className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
+                      className="ui-button"
                     >
                       上一页
                     </Link>
                   ) : (
-                    <span className="inline-flex h-11 items-center justify-center rounded-2xl border border-dashed border-border px-4 text-sm text-muted">
+                    <span className="ui-button" aria-disabled="true">
                       上一页
                     </span>
                   )}
@@ -206,12 +190,12 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                   {hasNextPage ? (
                     <Link
                       href={buildEventsHref({ page: String(result.page + 1) })}
-                      className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
+                      className="ui-button"
                     >
                       下一页
                     </Link>
                   ) : (
-                    <span className="inline-flex h-11 items-center justify-center rounded-2xl border border-dashed border-border px-4 text-sm text-muted">
+                    <span className="ui-button" aria-disabled="true">
                       下一页
                     </span>
                   )}
@@ -222,20 +206,26 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
           <aside className="ui-rail" aria-label="筛选结果摘要">
             <section className="ui-panel">
               <h2>筛选结果</h2>
-              <p>共 {result.total} 条事件</p>
+              <p className="tabular-nums">共 {result.total} 条事件</p>
             </section>
-            {preview && <section className="ui-panel" id="event-preview">
+            {preview && <section className="ui-panel scroll-mt-4" id="event-preview">
               <h2>事件详情</h2>
-              <p>{preview.package_name || preview.package_code || "未指定套餐"}</p>
-              <p>CDK：{preview.cdk || "—"}</p>
-              <p>关联 CDK：{preview.related_cdk || "—"}</p>
-              {preview.note && <p>{preview.note}</p>}
-              <Link className="ui-button" href={"/events/" + preview.id}>打开完整详情</Link>
+              <dl className="grid gap-1.5 text-sm">
+                <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">套餐</dt><dd className="min-w-0">{preview.package_name || preview.package_code || "未指定套餐"}</dd></div>
+                <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">CDK</dt><dd className="min-w-0 break-all">{preview.cdk || "—"}</dd></div>
+                <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">关联 CDK</dt><dd className="min-w-0 break-all">{preview.related_cdk || "—"}</dd></div>
+                {preview.note && <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">备注</dt><dd className="min-w-0">{preview.note}</dd></div>}
+              </dl>
+              <Link className="ui-button mt-3" href={"/events/" + preview.id}>打开完整详情</Link>
             </section>}
             <section className="ui-panel">
               <h2>台账概况</h2>
-              <p>当前有效 {stats.activeTotal} · 自营 {stats.issueSelfActive} · 代发 {stats.issueResellerActive}</p>
-              <p>累计作废 {stats.voidCount}</p>
+              <dl className="grid gap-1.5 text-sm tabular-nums">
+                <div className="flex justify-between gap-3"><dt className="text-muted">当前有效</dt><dd>{stats.activeTotal}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted">自营发货</dt><dd>{stats.issueSelfActive}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted">下游代发</dt><dd>{stats.issueResellerActive}</dd></div>
+                <div className="flex justify-between gap-3 border-t border-border pt-1.5"><dt className="text-muted">累计作废</dt><dd>{stats.voidCount}</dd></div>
+              </dl>
             </section>
             {profitSummary && <ProfitSummary summary={profitSummary} />}
           </aside>

@@ -42,7 +42,6 @@ export default async function RunPage({ params, searchParams }: {
           <Link className="back-link" href="/stocks">
             ← 返回监控概览
           </Link>
-          <span className="eyebrow ui-kicker">QUERY DETAIL</span>
           <h1>
             {run.kind === "manual" ? "手动查询" : "自动查询"} #{run.id}
           </h1>
@@ -54,17 +53,17 @@ export default async function RunPage({ params, searchParams }: {
       </div>
       <section className="card run-summary">
         <div>
-          <span className="eyebrow">STARTED AT</span>
+          <span className="summary-label">开始时间</span>
           <strong>{displayClock(new Date(run.started_at), tz)}</strong>
         </div>
         {run.slot_at ? (
           <div>
-            <span className="eyebrow">SCHEDULED FOR</span>
+            <span className="summary-label">计划时间</span>
             <strong>{displayClock(new Date(run.slot_at), tz)}</strong>
           </div>
         ) : null}
         <div>
-          <span className="eyebrow">TIMEZONE</span>
+          <span className="summary-label">显示时区</span>
           <strong>{tz}</strong>
         </div>
       </section>
@@ -81,7 +80,6 @@ export default async function RunPage({ params, searchParams }: {
       <section className="card">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">RESULTS</span>
             <h2>
               逐股结果{" "}
               <span id="run-progress" className="status-pill">

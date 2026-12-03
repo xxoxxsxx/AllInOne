@@ -41,3 +41,26 @@ input[type=text]#wm-text:focus-visible,select#wm-font:focus-visible{outline:2px 
   /* iPhone Safari 会对 16px 以下输入控件自动放大，触屏下一律按 16px 渲染 */
   select,input[type=text]#wm-text,select#wm-font,.size-row input[type=number],input[type=number],.export-actions select{font-size:16px;min-height:44px}
 }
+
+.controls, .crop-panel, .export-panel {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+}
+.controls .upload { background: var(--ui-subtle); }
+.controls .upload:hover { background: var(--ui-selection); border-color: var(--ui-accent); }
+.stage-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  padding-bottom: 8px;
+  font-size: 12px;
+}
+.stage-toolbar span:last-child {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--ui-selection);
+}
+.stage { border-radius: var(--ui-radius); }
+.export-panel { padding: 14px clamp(12px, 2vw, 20px); }
+.status.error, .wm-row-actions .danger { color: var(--ui-danger); }

@@ -20,31 +20,17 @@ export default async function ConfigPage({ searchParams }: {
   ]);
 
   return (
-    <main className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
-      <div className="mx-auto flex w-full max-w-7xl flex-col">
-        <header className="border-b border-border pb-7">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-accent">
-                Control center / 04
-              </p>
-              <h1 className="ui-title mt-3 font-semibold tracking-tight">
-                基础配置
-              </h1>
-              <p className="mt-4 max-w-3xl text-sm leading-7 text-muted sm:text-base">
-                集中维护套餐价格、下游供货价和售卖平台手续费。配置只影响后续新增事件，历史快照不会被改写。
-              </p>
-            </div>
+    <main className="mx-auto w-full max-w-7xl">
+      <header className="ui-heading">
+        <div>
+          <h1>基础配置</h1>
+          <p className="ui-subtitle">维护套餐价格、下游供货价及平台手续费。配置只影响后续新增事件。</p>
+        </div>
+        <Link href="/ledger" className="ui-button">返回台账</Link>
+      </header>
 
-            <Link
-              href="/ledger"
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:border-accent hover:text-accent"
-            >
-              返回台账首页
-            </Link>
-          </div>
-
-          <div className="mt-7 grid max-w-2xl grid-cols-3 divide-x divide-border border-y border-border py-4">
+      <div className="ui-panel">
+          <div className="grid grid-cols-3 divide-x divide-border" aria-label="配置概况">
             <div className="pr-4">
               <p className="text-xs text-muted">套餐类型</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{packages.length}</p>
@@ -58,7 +44,7 @@ export default async function ConfigPage({ searchParams }: {
               <p className="mt-1 text-2xl font-semibold tabular-nums">{platforms.length}</p>
             </div>
           </div>
-        </header>
+      </div>
 
         <ActionFlash
           text={sp.error ?? sp.message ?? ""}
@@ -94,7 +80,6 @@ export default async function ConfigPage({ searchParams }: {
             prices={prices}
           />
         </div>
-      </div>
     </main>
   );
 }

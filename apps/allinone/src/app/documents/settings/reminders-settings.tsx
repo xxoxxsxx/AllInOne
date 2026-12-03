@@ -129,7 +129,6 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
       <section className="reminder-panel reminder-schedule" aria-labelledby="reminder-schedule-title">
         <div className="reminder-panel-heading">
           <div>
-            <p className="reminder-eyebrow">SCHEDULE</p>
             <h2 id="reminder-schedule-title">提醒计划</h2>
             <p>每天检查一次 30 天内到期的证件，合并为一条消息推送。</p>
           </div>
@@ -196,7 +195,6 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
       <section className="reminder-panel reminder-channels-link" aria-labelledby="reminder-channels-link-title">
         <div className="reminder-panel-heading">
           <div>
-            <p className="reminder-eyebrow">CHANNELS</p>
             <h2 id="reminder-channels-link-title">推送渠道</h2>
             <p>选择证件夹使用的渠道；仅当渠道在全局页已启用且配置完成时才会发送。保存后生效，手动测试不受每日提醒开关限制。</p>
           </div>

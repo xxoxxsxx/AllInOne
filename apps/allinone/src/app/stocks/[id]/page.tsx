@@ -125,7 +125,6 @@ export default async function StockPage({
           <Link className="back-link" href="/stocks">
             ← 返回监控概览
           </Link>
-          <span className="eyebrow ui-kicker">STOCK DETAIL</span>
           <h1>{stock.Symbol}</h1>
           <p className="ui-subtitle">{stock.Note ? stock.Note : "管理价格档位、查询记录与提醒状态。"}</p>
         </div>
@@ -142,7 +141,7 @@ export default async function StockPage({
 
       <section className="card stock-summary">
         <div className="summary-quote">
-          <span className="eyebrow">LAST VALID PRICE</span>
+          <span className="summary-label">最近有效价格</span>
           <strong>{stock.LastPrice ? <>{money(stock.LastPrice)} <small>USD</small></> : "—"}</strong>
           <span className={`day-move ${stock.DayClass}`}>
             较昨收 {stock.DayPercent ? <>{stock.DayPercent} · {stock.DayChange} USD</> : "—"}
@@ -172,7 +171,7 @@ export default async function StockPage({
           </span>
         </div>
         <div className="summary-status">
-          <span className="eyebrow">LATEST QUERY</span>
+          <span className="summary-label">最近查询</span>
           <strong>{stock.LastStatus ? statusText(stock.LastStatus) : "暂无记录"}</strong>
           <span className="muted">{stock.LastError}</span>
         </div>
@@ -181,7 +180,6 @@ export default async function StockPage({
       <section className="card levels-section" id="price-levels">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">PRICE LEVELS</span>
             <h2>提醒价格</h2>
             <p>同一只股票可添加多个价格，每个价格单独管理。</p>
           </div>
@@ -330,7 +328,6 @@ export default async function StockPage({
       <section className="card stock-settings" id="stock-settings">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">WATCHLIST SETTINGS</span>
             <h2>股票设置</h2>
             <p>修改代码会重新启用所有档位提醒。</p>
           </div>
@@ -356,7 +353,6 @@ export default async function StockPage({
 
       <div className="settings-grid history-grid">
         <section className="card">
-          <span className="eyebrow">QUOTE HISTORY</span>
           <h2>最近查询</h2>
           {quotes.length > 0 ? (
             <ul className="record-list">
@@ -398,7 +394,6 @@ export default async function StockPage({
           )}
         </section>
         <section className="card">
-          <span className="eyebrow">ALERT HISTORY</span>
           <h2>通知记录</h2>
           {notifications.length > 0 ? (
             <ul className="record-list">

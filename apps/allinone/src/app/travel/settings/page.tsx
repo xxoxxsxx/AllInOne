@@ -23,9 +23,8 @@ export default function TravelSettingsPage() {
       <div className="travel-container">
         <Link href="/travel" className="travel-back">← 返回行程</Link>
         <header className="travel-hero ui-heading ui-heading-stack">
-          <p className="travel-kicker ui-kicker">Travel Settings</p>
-          <h1 className="travel-title">地点搜索设置</h1>
-          <p className="travel-sub ui-subtitle">配置高德 Web 服务 Key 后，行程页可搜索景点并直接加入行程。</p>
+          <h1>地点搜索设置</h1>
+          <p className="ui-subtitle">配置高德 Web 服务 Key 后，行程页可搜索景点并直接加入行程。</p>
         </header>
         <section className="travel-settings-card">
           <h2>高德 Web 服务 Key</h2>

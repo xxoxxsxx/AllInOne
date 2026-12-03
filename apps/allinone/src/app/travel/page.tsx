@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ToolIcon } from "@/components/tool-icon";
 import { getTravelDB, listTripSummaries } from "@/lib/travel/db";
 
 import { DeleteTripButton } from "./delete-trip-button";
@@ -31,9 +32,8 @@ export default async function TravelHomePage({ searchParams }: PageProps) {
       <div className="travel-container">
         <Link href="/" className="travel-back">← 工具箱</Link>
         <header className="travel-hero ui-heading ui-heading-stack">
-          <p className="travel-kicker ui-kicker">Travel Planner</p>
-          <h1 className="travel-title">旅行攻略</h1>
-          <p className="travel-sub ui-subtitle">按天安排地点顺序，在地图上标注，收集照片与各平台攻略链接。</p>
+          <h1>旅行攻略</h1>
+          <p className="ui-subtitle">按天规划路线，收藏地点、照片和攻略。</p>
         </header>
 
         {error ? <p className="travel-note travel-note-error">{error}</p> : null}
@@ -53,7 +53,7 @@ export default async function TravelHomePage({ searchParams }: PageProps) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={`/api/travel/photos/${t.coverFile}`} alt="" loading="lazy" />
                     ) : (
-                      <span className="trip-card-cover-empty" aria-hidden>🗺️</span>
+                      <ToolIcon icon="map" />
                     )}
                   </div>
                   <div className="trip-card-body">

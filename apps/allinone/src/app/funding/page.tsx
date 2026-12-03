@@ -5,9 +5,9 @@ import "./funding.css";
 export const metadata = { title: "券商入金 · AllInOne" };
 export default function FundingPage() {
   return (
-    <main className="funding">
+    <main className="funding desk">
       <Link href="/" className="fund-back">
-        ← 返回工具箱
+        <span aria-hidden="true">‹</span> 工作台概览
       </Link>
       <FundingClient />
     </main>

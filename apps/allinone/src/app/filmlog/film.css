@@ -68,12 +68,12 @@
 
 /* —— 卡片 —— */
 .fl-card{background:var(--card);border:1px solid var(--line);border-radius:13px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
-.fl-sprocket{height:15px;background:radial-gradient(circle at 8px 8px,var(--paper) 2.6px,transparent 3.6px) var(--dark);
-  background-size:20px 15px;background-position:4px 0;border-bottom:1px solid var(--line)}
+.fl-sprocket{height:13px;background:radial-gradient(circle at 8px 6px,var(--card) 2.5px,transparent 3px) var(--ui-selection);
+  background-size:20px 13px;background-position:4px 0;border-bottom:1px solid var(--line)}
 .fl-card-body{padding:16px 18px;display:flex;flex-direction:column;flex:1}
 .fl-card-head{display:flex;justify-content:space-between;align-items:start;gap:10px}
 .fl-card h4{font-size:var(--ui-section-size);margin:0;overflow-wrap:anywhere}
-.fl-brand{font-size:10px;letter-spacing:.14em;color:var(--accent-ink);margin:0 0 6px;font-weight:700}
+.fl-brand{font-size:12px;color:var(--ink-2);margin:0 0 2px;font-weight:600}
 .fl-meta{font-size:12px;color:var(--ink-2);line-height:1.6;margin:8px 0 0}
 .fl-status{white-space:nowrap;font-size:11px;padding:4px 10px;border-radius:20px;font-weight:600}
 .fl-status-stock{background:var(--ui-subtle);color:var(--ui-muted)}

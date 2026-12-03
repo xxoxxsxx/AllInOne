@@ -5,7 +5,7 @@
 //  解析错误就地展示）。数据变更全部走 Server Actions，成功后 router.refresh() 重新下发最新列表。
 // 引用的 cron.ts / constants.ts 均为无 Node 依赖的纯模块，可安全进入客户端包。
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { showToast } from "@/components/action-toast";
@@ -368,7 +368,7 @@ function ReminderCardView({
 
 // —— 主组件 ——
 
-export function RemindersClient({ initialReminders }: { initialReminders: ReminderCard[] }) {
+export function RemindersClient({ initialReminders, pushSettings }: { initialReminders: ReminderCard[]; pushSettings: ReactNode }) {
   const router = useRouter();
   const [reminders, setReminders] = useState<ReminderCard[]>(initialReminders);
   useEffect(() => {
@@ -602,9 +602,8 @@ export function RemindersClient({ initialReminders }: { initialReminders: Remind
     <div className="rem-root">
       <header className="rem-hero ui-heading">
         <div>
-          <p className="rem-kicker ui-kicker">REMINDERS</p>
-          <h1 className="rem-title">提醒事项</h1>
-          <p className="rem-sub ui-subtitle">文字与图片提醒：支持单次、间隔重复和 cron 定时，可通过 Bark、飞书或 Telegram 推送。</p>
+          <h1>提醒事项</h1>
+          <p className="ui-subtitle">安排单次或重复提醒，附上文字与图片。</p>
         </div>
         <div className="rem-hero-side ui-actions">
           <span className="rem-stat">{totalPending} 条待触发</span>
@@ -731,19 +730,22 @@ export function RemindersClient({ initialReminders }: { initialReminders: Remind
             ))
           )}
         </section>
-        {upcoming.length > 0 && <aside className="ui-rail" aria-label="即将触发">
-          <section className="ui-panel">
-            <h2>即将触发</h2>
-            <ul className="ui-summary-list">
-              {upcoming.slice(0, 5).map((card) => (
-                <li key={card.id}>
-                  <a href={"#reminder-" + card.id}>{card.text.split("\n")[0] || "图片提醒"}</a>
-                  <span>{fmtLocal(card.nextAt!)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </aside>}
+        <aside className="ui-rail" aria-label="提醒计划与推送">
+          {upcoming.length > 0 && (
+            <section className="ui-panel">
+              <h2>即将触发</h2>
+              <ul className="ui-summary-list">
+                {upcoming.slice(0, 5).map((card) => (
+                  <li key={card.id}>
+                    <a href={"#reminder-" + card.id}>{card.text.split("\n")[0] || "图片提醒"}</a>
+                    <span>{fmtLocal(card.nextAt!)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {pushSettings}
+        </aside>
       </div>
     </div>
   );

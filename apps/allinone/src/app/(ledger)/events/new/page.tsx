@@ -65,51 +65,26 @@ export default async function EventNewPage({
   );
 
   return (
-    <main className="min-h-screen px-6 py-8 sm:py-12">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <section className="rounded-[28px] border border-border bg-surface p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)] sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-accent">
-                Phase 5 Ready
-              </p>
-              <h1 className="ui-title mt-3 font-semibold tracking-tight">
-                新增事件
-              </h1>
-              <p className="mt-4 max-w-3xl text-base leading-8 text-muted">
-                支持发货、作废和换新。退款或成本退回请从原发货或作废记录的详情页录入。
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/config"
-                className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-              >
-                基础配置
-              </Link>
-              <Link
-                href="/ledger"
-                className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-              >
-                返回台账首页
-              </Link>
-            </div>
+    <main className="mx-auto w-full max-w-5xl">
+        <header className="ui-heading">
+          <div>
+            <h1>新增事件</h1>
+            <p className="ui-subtitle">记录发货、作废或换新。退款和成本退回可在原记录详情页录入。</p>
           </div>
+          <nav className="ui-actions" aria-label="台账导航">
+            <Link href="/ledger" className="ui-button">返回台账</Link>
+            <Link href="/config" className="ui-button">基础配置</Link>
+          </nav>
+        </header>
 
-        </section>
-
-        <section className="rounded-[28px] border border-border bg-surface p-6 shadow-[0_20px_60px_rgba(15,23,42,0.06)] sm:p-8">
+        <section className="ui-panel">
           <div className="flex flex-wrap gap-2">
             {getEventKindOptions().filter((item) => item.value !== "refund").map((item) => (
               <Link
                 key={item.value}
                 href={`/events/new?type=${item.value}`}
-                className={
-                  item.value === kind
-                    ? "inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-4 text-sm font-medium text-white"
-                    : "inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-                }
+                className="ui-button"
+                aria-current={item.value === kind ? "page" : undefined}
               >
                 {item.label}
               </Link>
@@ -161,7 +136,7 @@ export default async function EventNewPage({
                 })}
               />
 
-              <div className="sticky bottom-4 z-10 -mx-2 rounded-[24px] border border-border bg-surface/95 px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.12)] backdrop-blur sm:mx-0 sm:px-5">
+              <div className="ui-panel sticky bottom-4 z-10">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-medium text-foreground">录入完成后直接提交</p>
@@ -171,7 +146,7 @@ export default async function EventNewPage({
                   </div>
                   <button
                     type="submit"
-                    className="inline-flex h-11 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-medium text-white transition hover:opacity-90 sm:w-auto sm:min-w-36"
+                    className="ui-button ui-primary w-full sm:w-auto sm:min-w-36"
                   >
                     提交事件
                   </button>
@@ -196,7 +171,6 @@ export default async function EventNewPage({
             </div>
           </EventConfirmForm>
         </section>
-      </div>
     </main>
   );
 }

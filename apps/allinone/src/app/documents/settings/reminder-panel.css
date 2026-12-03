@@ -5,7 +5,6 @@
   --reminder-accent: var(--ui-action);
   --reminder-on-accent: var(--ui-on-action);
   --reminder-soft: var(--ui-selection);
-  --reminder-shadow: 0 7px 24px light-dark(rgb(16 40 42 / 5%), rgb(0 0 0 / 15%));
 }
 
 .reminder-panel,
@@ -13,9 +12,9 @@
 .reminder-proxy {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--ui-radius);
   background: var(--surface);
-  box-shadow: var(--reminder-shadow);
+  box-shadow: var(--ui-shadow);
 }
 
 
@@ -37,21 +36,13 @@
   font-size: 20px;
   line-height: 1.35;
 }
-.reminder-panel-heading p:not(.reminder-eyebrow),
-.reminder-channels-heading p:not(.reminder-eyebrow),
+.reminder-panel-heading p,
+.reminder-channels-heading p,
 .reminder-proxy-heading p {
   margin: 5px 0 0;
   color: var(--text-2);
   font-size: 13px;
   line-height: 1.6;
-}
-.reminder-eyebrow {
-  margin: 0 0 5px;
-  font-size: 10px;
-  line-height: 1.2;
-  font-weight: 750;
-  letter-spacing: .14em;
-  color: var(--reminder-accent);
 }
 
 .reminder-schedule-grid {
@@ -84,7 +75,7 @@
   height: 24px;
   margin: 0;
   border-radius: 999px;
-  background: light-dark(#a8b4b5, #53615f);
+  background: color-mix(in srgb, var(--text-2) 35%, var(--surface));
   border: 0;
   cursor: pointer;
   position: relative;
@@ -106,7 +97,7 @@
 .reminder-switch-input:checked,
 .reminder-channel-switch input:checked { background: var(--reminder-accent); }
 .reminder-switch-input:checked::after,
-.reminder-channel-switch input:checked::after { transform: translateX(18px); }
+.reminder-channel-switch input:checked::after { transform: translateX(18px); background: var(--reminder-on-accent); }
 .reminder-switch-input:disabled,
 .reminder-channel-switch input:disabled { opacity: .55; cursor: not-allowed; }
 

@@ -177,7 +177,6 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
     <section className="reminder-channels" aria-labelledby="reminder-channels-title">
       <div className="reminder-channels-heading">
         <div>
-          <p className="reminder-eyebrow">CHANNELS</p>
           <h2 id="reminder-channels-title">推送渠道</h2>
           <p>开启需要的渠道，可以同时发送到多个平台。证件夹到期提醒与提醒事项共用这份配置。</p>
         </div>

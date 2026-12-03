@@ -1,14 +1,13 @@
 .portal-content .ui-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: end;
   justify-content: space-between;
   gap: 12px 24px;
   min-height: 0;
-  margin: 0 0 24px;
-  padding: 0 0 18px;
+  margin: 0 0 20px;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--ui-border);
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -21,16 +20,12 @@
 
 .portal-content .ui-heading-stack { display: block; }
 .portal-content .ui-heading .hero-meta span { color: var(--ui-muted); }
-.portal-content .ui-ledger .ui-title {
-  color: var(--ui-text);
-  font: 700 var(--ui-title-size)/1.16 var(--ui-font);
-}
-
-.portal-content .ui-heading :is(.ui-title, h1) {
+.portal-content .ui-ledger .ui-title,
+.portal-content .ui-heading h1 {
   margin: 0;
   color: var(--ui-text);
-  font: 700 var(--ui-title-size)/1.16 var(--ui-font);
-  letter-spacing: -0.025em;
+  font: 680 var(--ui-title-size)/1.2 var(--ui-font);
+  letter-spacing: -.032em;
 }
 
 .portal-content .ui-heading .ui-subtitle {
@@ -52,11 +47,12 @@
 
 .portal-content .ui-heading-stack .ui-actions { margin-top: 16px; }
 
-.portal-content :is(.fund-card, .fund-dialog, .docs-card, .rem-card, .rem-editor, .trip-card, .fl-roll, .fl-editor, .reminder-panel, .ts-shell .card, .pref-card, .detail-card) {
+.portal-content :is(.docs-card, .rem-card, .rem-editor, .rem-push-settings, .trip-card, .fl-card, .fl-stats, .fl-editor, .reminder-panel, .ts-shell .card, .pref-card, .detail-card) {
   border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
 }
 
-.portal-content :is(.funding, .docs-root, .rem-root, .fl-page, .channels-page, .travel-container, .ts-shell, .ui-ledger, .pref-card) h2 {
+.portal-content :is(.docs-root, .rem-root, .fl-page, .channels-page, .travel-container, .ts-shell, .ui-ledger, .pref-card) h2 {
   font-family: var(--ui-font);
   font-size: var(--ui-section-size);
   font-weight: 650;
@@ -81,6 +77,7 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
   overflow-wrap: anywhere;
 }
 .ui-panel h2 { margin: 0 0 10px; font-size: var(--ui-section-size); font-weight: 650; }
@@ -90,30 +87,36 @@
 .ui-summary-list a:hover { color: var(--ui-accent); }
 .ui-settings { max-width: 900px; }
 
-@container workspace (min-width: 1050px) {
-  .ui-split:has(> .ui-rail) { grid-template-columns: minmax(0, 1fr) minmax(250px, 22%); }
+@container workspace (min-width: 820px) {
+  .ui-split:has(> .ui-rail) { grid-template-columns: minmax(0, 1fr) minmax(230px, 26%); }
   .docs-workspace .docs-rail { grid-area: 1 / 2; }
   .docs-workspace .docs-results { grid-area: 1 / 1; }
 }
 
-.portal-content :is(.funding, .rem-root, .fl-page, .travel-container) { width: 100%; max-width: none; margin: 0; }
-.portal-content :is(.funding, .rem-root, .travel-page) { padding: 0; }
+.portal-content :is(.rem-root, .fl-page, .travel-container) { width: 100%; max-width: none; margin: 0; }
+.portal-content :is(.rem-root, .travel-page) { padding: 0; }
 .portal-content .travel-detail-grid { max-width: none; }
-.funding-workspace .ui-rail .fund-grid { grid-template-columns: minmax(0, 1fr); }
-.funding-workspace .ui-rail .fund-card { margin-bottom: 0; padding: 16px; }
-.docs-rail .docs-stats { display: flex; flex-wrap: wrap; margin: 0; }
 .portal-content .fl-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-.portal-content .service-workspace .status-list { gap: 0; }
-.service-workspace .status-list .status-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, .45fr) minmax(85px, .65fr);
-  align-items: center;
-  gap: 8px;
-  border-radius: 0;
-  box-shadow: none;
+.portal-content .fl-stats strong { font: 600 1.6rem/1.15 var(--ui-number-font); font-variant-numeric: tabular-nums; }
+.portal-content .pref-card { max-width: none; }
+
+.service-workspace .ui-panel { padding: 0; }
+.service-workspace table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; }
+.service-workspace :is(th, td) { padding: 10px clamp(8px, 1.7vw, 16px); text-align: start; overflow-wrap: anywhere; }
+.service-workspace th { color: var(--ui-muted); font-size: var(--ui-caption-size); font-weight: 650; }
+.service-workspace th:first-child { width: 40%; }
+.service-workspace th:nth-child(2) { width: 26%; }
+.service-workspace td { border-top: 1px solid var(--ui-border); }
+.service-workspace .status-item-name { font-size: var(--ui-label-size); }
+.service-workspace .status-item-detail { font-variant-numeric: tabular-nums; }
+.service-workspace .status-label { color: var(--ui-muted); font-size: var(--ui-caption-size); }
+.service-workspace .status-label[data-state="ok"] { color: var(--ui-success); }
+.service-workspace .status-label[data-state="unreachable"] { color: var(--ui-danger); }
+.service-workspace .status-label[data-state="unknown"] { color: var(--ui-warning); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .portal-content .ui-heading { animation: ui-enter 190ms var(--ui-motion-ease) both; }
 }
-.service-workspace .status-item + .status-item { border-top: 0; }
-.service-workspace .status-item-detail { overflow-wrap: anywhere; }
 
 .travel-mobile-map { display: none; }
 @media (max-width: 959px) {
@@ -122,6 +125,6 @@
 }
 
 @media (max-width: 640px) {
-  .portal-content .ui-heading { gap: 12px; margin-bottom: 18px; padding-bottom: 14px; }
+  .portal-content .ui-heading { gap: 10px; margin-bottom: 15px; }
   .portal-content .ui-heading .ui-actions { width: 100%; }
 }

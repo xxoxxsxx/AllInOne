@@ -148,8 +148,7 @@ export default async function StocksHomePage({
 
       <section className="overview-hero ui-heading">
         <div>
-          <span className="eyebrow ui-kicker">YOUR WATCHLIST</span>
-          <h1>监控概览</h1>
+          <h1>股票提醒</h1>
           <p className="ui-subtitle">把关注的美股和目标价格放在一处。所有报价都保留查询时间、行情时间与来源。</p>
         </div>
         <div className="hero-meta ui-actions">
@@ -183,7 +182,6 @@ export default async function StocksHomePage({
         <section className="card stock-list-pane" id="monitoring-list">
           <div className="panel-head">
             <div>
-              <span className="eyebrow">WATCHLIST</span>
               <h2>监控股票</h2>
               <p>{stocks.length > 0 ? "管理买入、卖出或重新评估提醒价格，也可继续添加股票。" : "先添加股票，再设置买入、卖出或重新评估提醒价格。"}</p>
             </div>

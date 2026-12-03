@@ -1,261 +1,352 @@
-.funding {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 28px 20px 80px;
-}
-.fund-back,
-.fund-muted {
-  color: var(--text-2);
-}
-.funding h1 {
-  font-size: 28px;
-  margin: 16px 0 4px;
-}
-.funding h2 {
-  font-size: 19px;
-  margin: 0 0 16px;
-}
-.funding h3 {
-  font-size: 16px;
-  margin: 0 0 10px;
-}
-.fund-head,
-.fund-actions {
-  display: flex;
+.fund-back {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 9px;
+  color: var(--text-2);
+  font-size: 14px;
 }
+.fund-back span { font-size: 20px; line-height: 1; }
+.fund-back:hover { color: var(--accent); }
+.fund-muted { color: var(--text-2); }
+.fund-title .fund-actions { gap: 8px; }
+.funding h2 { margin: 0 0 12px; font-size: 18px; font-weight: 680; }
+.funding h3 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+.fund-head, .fund-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fund-head { justify-content: space-between; }
+.fund-head h2 { margin: 0; }
+
 .fund-tabs {
   display: flex;
-  gap: 8px;
-  margin: 24px 0;
   flex-wrap: wrap;
-}
-.funding button,
-.funding .fund-button {
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 18px 0 21px;
+  padding: 4px;
   border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 8px 14px;
-  cursor: pointer;
-  font: inherit;
+  border-radius: 11px;
+  background: var(--surface-2);
 }
-.funding button.active,
-.funding button.primary {
-  background: var(--accent);
-  color: white;
-  border-color: var(--accent);
+.funding .fund-tabs button {
+  --control-bg: transparent;
+  --control-fg: var(--text-2);
+  --control-border: transparent;
+  --control-height: 34px;
+  --control-padding: 5px 13px;
+  flex: 0 0 auto;
+  border-radius: 7px;
 }
-.funding button:disabled {
-  opacity: 0.5;
-  cursor: wait;
+.funding .fund-tabs button[aria-selected="true"] {
+  --control-fg: var(--text);
+  --control-bg: var(--surface);
+  --control-border: var(--border);
+  --control-hover: var(--surface);
+  box-shadow: var(--ui-shadow);
 }
-.fund-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 22px;
-  margin-bottom: 18px;
-}
-.fund-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-}
-.fund-number {
-  font-size: 28px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
+
 .fund-snapshot {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: var(--ui-shadow);
 }
-.fund-snapshot a {
-  color: inherit;
-  text-decoration: none;
-}
-.fund-snapshot a:hover {
-  border-color: var(--accent);
-}
-.fund-snapshot h2 { margin-bottom: 4px; }
-.fund-ledger {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 0;
-}
-.fund-ledger li {
+.fund-metric {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding: 16px clamp(14px, 2.5vw, 23px);
+}
+.fund-metric-main { background: linear-gradient(105deg, var(--surface), var(--surface-2)); }
+.fund-metric + .fund-metric { border-inline-start: 1px solid var(--border); }
+.fund-metric:is(:hover, :focus-visible) { background: var(--surface-2); }
+.fund-metric:focus-visible { outline-offset: -3px; }
+.fund-metric h2 { margin: 0; font-size: 15px; }
+.fund-metric-arrow {
+  align-self: start;
+  justify-self: end;
+  min-width: 24px;
+  border-radius: 6px;
+  color: var(--accent);
+  text-align: center;
+}
+.fund-number, .fund-metric-note, .fund-totals { grid-column: 1 / -1; }
+.fund-number { margin: 7px 0 4px; color: var(--text-2); font-size: 13px; }
+.fund-number strong, .fund-totals li {
+  color: var(--text);
+  font: 590 clamp(1.65rem, 1.1rem + 1.5vw, 2.65rem)/1.12 var(--ui-number-font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+}
+.fund-metric-note { margin: 0; color: var(--text-2); font-size: 13px; }
+.fund-metric-main > .fund-metric-note:first-of-type:not(:last-child) { margin: 10px 0 6px; }
+.fund-totals { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 7px 0 4px; }
+.fund-totals li { overflow-wrap: anywhere; }
+.fund-totals span { font: 650 .76rem var(--ui-font); letter-spacing: 0; color: var(--accent); white-space: nowrap; }
+.fund-metric-review .fund-number strong { color: var(--warn); }
+
+.funding-workspace { display: grid; align-items: start; gap: 16px; }
+.fund-ledgers, .fund-rail { display: grid; min-width: 0; gap: 14px; }
+.fund-card {
+  margin: 0 0 14px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
+  box-shadow: var(--ui-shadow);
   overflow-wrap: anywhere;
+  scroll-margin-top: calc(var(--portal-bar-height) + 14px);
 }
-.fund-ledger li > strong { color: var(--accent); }
-.fund-ledger small {
-  display: block;
-  color: var(--text-2);
-}
-.fund-ledger-amount {
-  text-align: right;
+.fund-card:target { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+:is(.fund-ledgers, .fund-rail) > .fund-card { margin: 0; }
+.fund-rail > .fund-card { padding: 15px; }
+.fund-card .fund-head + :is(.fund-grid, .fund-table, p) { margin-top: 12px; }
+.fund-ledger-head h2 { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.fund-ledger-head .tool-icon { width: 30px; height: 30px; border-radius: 8px; }
+.fund-ledger-head .tool-icon svg { width: 15px; height: 15px; }
+.fund-count {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 600px) {
-  .fund-snapshot h2 { font-size: 15px; }
-  .fund-snapshot p { font-size: 12px; }
-  .fund-ledger li { gap: 8px; font-size: 13px; }
+.fund-ledger-labels, .fund-ledger li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, .75fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 6px;
 }
-.fund-stats {
-  display: flex;
-  gap: 24px;
-  flex-wrap: wrap;
-  margin-top: 14px;
-}
-.fund-stats strong {
-  display: block;
-  font-size: 18px;
-}
-.funding progress {
-  width: 100%;
-  height: 12px;
-  accent-color: var(--accent);
-  margin: 12px 0;
-}
-.fund-table {
-  overflow: auto;
-}
-.funding table {
-  width: 100%;
-  border-collapse: collapse;
-  white-space: nowrap;
-}
-.funding th,
-.funding td {
-  text-align: left;
+.fund-ledger-labels {
+  margin-top: 12px;
+  padding-block: 8px;
   border-bottom: 1px solid var(--border);
-  padding: 12px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.fund-ledger-labels span:last-child, .fund-ledger-amount { text-align: right; }
+.fund-ledger li + li { border-top: 1px solid var(--border); }
+.fund-ledger li:last-child { padding-bottom: 0; }
+.fund-reference { color: var(--accent); font-size: 13px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.fund-route { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
+.fund-route > span:first-child, .fund-route-arrow { color: var(--text-2); }
+.fund-route strong { font-weight: 660; }
+.fund-ledger :is(small, time) { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; }
+.fund-ledger-amount { font-variant-numeric: tabular-nums; }
+.fund-ledger-amount strong span { color: var(--text-2); font-size: 12px; font-weight: 650; }
+.fund-ledger-empty { margin-top: 12px; padding: 13px 10px; border-radius: 7px; background: var(--bg); }
+
+.fund-rail .fund-grid { display: grid; gap: 11px; }
+.fund-grid > div + div { padding-top: 10px; border-top: 1px solid var(--border); }
+.fund-rail .fund-muted, .fund-rail .fund-grid { font-size: 13px; }
+.fund-rail .fund-head button, .fund-ledger-head button {
+  --control-padding: 4px 8px;
+  --control-height: var(--ui-compact-height);
+}
+.fund-stats { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.fund-stats strong { display: block; color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+.fund-progress { height: 5px; margin: 9px 0; border-radius: 5px; }
+#fund-review summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  color: var(--text);
+  font-weight: 650;
+  list-style: none;
+}
+#fund-review summary::-webkit-details-marker { display: none; }
+#fund-review summary::before {
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 2px;
+  border: solid var(--text-2);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  content: "";
+}
+#fund-review[open] summary::before { transform: rotate(45deg); }
+#fund-review summary .fund-count { margin-inline-start: auto; }
+#fund-review h3 { margin-top: 12px; }
+
+.fund-table { overflow: auto; }
+.funding table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.funding th, .funding td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
   vertical-align: top;
 }
-.funding th {
-  color: var(--text-2);
-  font-size: 13px;
-}
-.funding td small {
-  display: block;
-  max-width: 280px;
-  white-space: normal;
-  color: var(--text-2);
-}
+.funding th { background: var(--bg); color: var(--text-2); font-size: 13px; }
+.funding td small { display: block; max-width: 280px; white-space: normal; color: var(--text-2); }
 .fund-badge {
   display: inline-block;
   padding: 2px 8px;
+  border-radius: 5px;
   background: var(--surface-2);
-  border-radius: 6px;
   font-size: 12px;
+  font-weight: 650;
 }
+.fund-badge[data-status="confirmed"] { background: color-mix(in srgb, var(--ok) 12%, var(--surface)); color: var(--ok); }
+.fund-badge[data-status="pending"] { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); color: var(--warn); }
+.fund-badge[data-status="void"] { color: var(--text-2); }
 .fund-error {
-  background: var(--surface);
+  margin: 12px 0;
+  padding: 10px 12px;
   border: 1px solid var(--danger);
-  color: var(--danger);
-  padding: 12px;
   border-radius: 8px;
-  margin: 16px 0;
-}
-.fund-empty {
-  padding: 28px;
-  text-align: center;
-  color: var(--text-2);
-}
-.fund-overlay {
-  position: fixed;
-  inset: 0;
-  background: #0007;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.fund-dialog {
   background: var(--surface);
-  border-radius: 16px;
-  padding: 24px;
-  width: 680px;
-  max-width: 100%;
-  max-height: 90dvh;
-  overflow: auto;
+  color: var(--danger);
 }
-.fund-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.fund-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 13px;
-}
-.fund-form input,
-.fund-form select,
-.fund-form textarea,
-.fund-filter {
-  width: 100%;
+.fund-error button { margin-inline-start: 8px; }
+.fund-empty { padding: 20px; text-align: center; color: var(--text-2); }
+
+.fund-dialog {
+  --dialog-padding: clamp(15px, 3vw, 24px);
+  inset: 0;
+  width: min(690px, calc(100% - 28px));
+  max-height: min(87dvh, 780px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 9px;
-  background: var(--bg);
+  border-radius: 17px;
+  background: var(--surface);
   color: var(--text);
-  font: inherit;
+  box-shadow: 0 24px 70px #111a1240;
 }
-.fund-form .wide {
-  grid-column: 1/-1;
+.fund-dialog[open], .fund-form { display: flex; flex-direction: column; }
+.fund-dialog::backdrop { background: #171d176e; }
+.fund-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--dialog-padding);
+  border-bottom: 1px solid var(--border);
 }
-.fund-form textarea {
-  min-height: 70px;
+.fund-dialog-heading h2 { margin: 0; font-size: 19px; }
+.funding button.fund-dialog-close {
+  --control-bg: var(--surface-2);
+  --control-border: transparent;
+  --control-height: 36px;
+  --control-padding: 0;
+  --ui-label-size: 21px;
+  width: 36px;
+  flex: none;
 }
+.fund-form { min-height: 0; }
+.fund-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 16px var(--dialog-padding);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.fund-fields label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 560; }
+.fund-fields :is(input, select, textarea), .fund-filter {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+}
+.fund-fields .wide { grid-column: 1 / -1; }
+.fund-fields .fund-error { margin: 0; }
+.fund-fields textarea { min-height: 76px; }
 .fund-form footer {
-  grid-column: 1/-1;
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 8px;
+  padding: 11px var(--dialog-padding);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
 }
-.fund-filter {
-  width: auto;
-  max-width: 100%;
+.fund-form footer .primary { min-width: 92px; }
+.fund-filter, .fund-form .fund-filter { width: auto; max-width: 100%; }
+.fund-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.funding details:not(.fund-card) { margin: 10px 0; }
+.funding summary { cursor: pointer; color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fund-metric { transition: background-color 150ms ease; }
+  .fund-metric-arrow, #fund-review summary::before { transition: transform 160ms var(--ui-motion-ease); }
+  .fund-metric:is(:hover, :focus-visible) .fund-metric-arrow { transform: translateY(3px); }
+  .fund-panel, #fund-review[open]::details-content { animation: fund-reveal 170ms var(--ui-motion-ease) both; }
+  .fund-dialog[open] { animation: fund-dialog-in 210ms var(--ui-motion-ease) both; }
+  .fund-dialog::backdrop { animation: fund-backdrop-in 170ms ease-out both; }
 }
-.fund-detail {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
+
+@keyframes fund-reveal {
+  from { opacity: .65; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
-.funding details {
-  margin: 12px 0;
+@keyframes fund-dialog-in {
+  from { opacity: .55; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
-.funding summary {
-  cursor: pointer;
-  color: var(--accent);
+@keyframes fund-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+
+@container workspace (min-width: 750px) {
+  .funding-workspace { grid-template-columns: minmax(0, 1fr) minmax(250px, 29%); }
 }
+
+@container workspace (max-width: 600px) {
+  .fund-snapshot { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); }
+  .fund-metric { padding: 11px 13px; }
+  .fund-metric h2 { font-size: 14px; }
+  .fund-metric-arrow { min-width: 16px; }
+  .fund-metric.fund-metric-review {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 8px;
+    align-items: center;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+  .fund-metric-review h2 { grid-area: 1 / 1; }
+  .fund-metric-review .fund-metric-arrow { grid-area: 1 / 3 / span 2; align-self: center; }
+  .fund-metric-review .fund-number { grid-area: 1 / 2 / span 2; margin: 0; }
+  .fund-metric-review .fund-number strong { font-size: 1.5rem; }
+  .fund-metric-review .fund-metric-note { grid-area: 2 / 1; }
+  .fund-tabs { gap: 2px; width: 100%; }
+  .funding .fund-tabs button { --control-padding: 5px; --ui-label-size: 12px; flex: 1 0 auto; }
+  .fund-ledger-labels, .fund-ledger li {
+    grid-template-columns: 3.65rem minmax(0, 1fr) minmax(0, .95fr);
+    gap: 5px;
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+  .fund-ledger-labels { font-size: 11px; }
+  .fund-reference { font-size: 12px; }
+}
+
 @media (max-width: 600px) {
-  .funding {
-    padding: 20px 12px 60px;
-  }
-  .fund-form {
-    grid-template-columns: 1fr;
-  }
-  .fund-card {
-    padding: 16px;
-  }
   .fund-dialog {
-    padding: 18px;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 22px);
+    margin: auto auto 0;
+    border-radius: 17px 17px 0 0;
   }
-  .fund-number {
-    font-size: 24px;
-  }
+  .fund-fields { grid-template-columns: minmax(0, 1fr); }
+  .fund-form footer { padding-bottom: max(11px, env(safe-area-inset-bottom)); }
 }

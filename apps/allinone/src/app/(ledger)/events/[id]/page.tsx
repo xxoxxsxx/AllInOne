@@ -77,41 +77,20 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     event.event_type === "issue_self" || event.event_type === "issue_reseller";
 
   return (
-    <main className="min-h-screen px-6 py-8 sm:py-12">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <section className="rounded-[28px] border border-border bg-surface p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)] sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-accent">
-                Event Detail
-              </p>
-              <h1 className="ui-title mt-3 font-semibold tracking-tight">
-                {eventTypeLabels[event.event_type]}
-              </h1>
-              <p className="mt-4 text-base leading-8 text-muted">
-                事件时间：{formatShanghaiDateTime(event.occurred_at)}
-              </p>
-              {event.redeemed_at ? (
-                <p className="mt-1 text-sm leading-7 text-muted">
-                  兑换时间：{formatShanghaiDateTime(event.redeemed_at)}
-                </p>
-              ) : null}
-            </div>
+    <main className="mx-auto w-full max-w-5xl">
+      <header className="ui-heading">
+        <div>
+          <h1>{eventTypeLabels[event.event_type]}</h1>
+          <p className="ui-subtitle tabular-nums">事件时间：{formatShanghaiDateTime(event.occurred_at)}</p>
+        </div>
+        <div className="ui-actions">
+          {hasPriceSnapshot ? <VoidShipmentButton event={event} /> : null}
+          <Link href="/events" className="ui-button">返回明细页</Link>
+        </div>
+      </header>
 
-            <div className="flex flex-wrap items-center gap-3">
-            {hasPriceSnapshot ? <VoidShipmentButton event={event} /> : null}
-            <Link
-              href="/events"
-              className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-4 text-sm text-foreground transition hover:border-accent hover:text-accent"
-            >
-              返回明细页
-            </Link>
-            </div>
-          </div>
-
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4">
+        <section className="ui-panel grid gap-3 sm:grid-cols-2" aria-label="事件明细">
           <DetailRow label="套餐类型" value={event.package_name ?? event.package_code ?? "-"} />
           <DetailRow label="售卖平台" value={event.platform_name ?? event.platform_code ?? "-"} />
           <DetailRow
@@ -154,8 +133,8 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
           />
         </section>
 
-        <section className="rounded-[28px] border border-border bg-surface p-6 sm:p-8">
-          <h2 className="text-2xl font-semibold">退款与成本退回</h2>
+        <section className="ui-panel">
+          <h2>退款与成本退回</h2>
           <p className="mt-3 text-sm leading-7 text-muted">
             作废只改变 CDK 状态，不自动冲销收入和成本。请按实际情况登记退款；已有退款请修改对应记录，避免重复登记。
           </p>
@@ -195,9 +174,8 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
         </section>
 
         {event.event_type !== "refund" && (!hasPriceSnapshot || refunds.length === 0) ? (
-          <section className="rounded-[28px] border border-border bg-surface p-6 shadow-[0_20px_60px_rgba(15,23,42,0.06)] sm:p-8">
-            <p className="text-sm uppercase tracking-[0.24em] text-accent">Edit</p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">编辑事件</h2>
+          <section className="ui-panel">
+            <h2>编辑事件</h2>
             <p className="mt-3 text-sm leading-7 text-muted">
               事件类型、创建时间、更新时间保持只读。保存前会弹出二次确认，高风险字段在存在后续关联事件时禁止修改。
             </p>
@@ -235,7 +213,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                   </p>
                   <button
                     type="submit"
-                    className="inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-5 text-sm font-medium text-white transition hover:opacity-90"
+                    className="ui-button ui-primary"
                   >
                     保存修改
                   </button>

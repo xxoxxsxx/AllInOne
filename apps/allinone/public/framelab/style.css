@@ -44,3 +44,33 @@ main>*{min-width:0}.panel,.preview-section{width:100%;min-width:0}.canvas-wrap{m
 @media (min-width: 800px) {
   .ui-tool[data-embedded] .preview-section { position: sticky; top: 20px; }
 }
+
+.editor .panel {
+  padding: clamp(13px, 2vw, 20px);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+}
+.panel > .section-title:first-child { margin-top: 0; }
+.section-title > span {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-selection);
+  border-radius: 6px;
+  color: var(--ui-accent);
+  font-variant-numeric: tabular-nums;
+}
+.upload:focus-within { outline-color: var(--ui-accent); }
+.upload-icon { color: var(--ui-accent); }
+.upload > span:last-child, .filename, .hint, .slider-label, .slider-label output,
+.positions label, .export-options label, .preview-heading, .preview-heading > span:first-child,
+.footnote, .preview-caption, footer { color: var(--ui-muted); }
+.canvas-wrap { border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
+.preview-heading { margin-bottom: 8px; font-size: 12px; }
+.switch input:checked { background: var(--ui-action); }
+.switch input:checked::after { background: var(--ui-on-action); }
+#status:not(:empty) { background: var(--ui-action); color: var(--ui-on-action); }
+
+@media (prefers-reduced-motion: reduce) {
+  .upload, .switch input, .switch input::after, .edit-target { transition: none; }
+}

@@ -45,5 +45,5 @@ export default async function HomePage() {
     reminders: tools.some((tool) => tool.id === "reminders"),
     stocks: tools.some((tool) => tool.id === "tickersentry"),
   });
-  return <HomeView loadError={error} documentSummary={documentSummary} documentReminderError={documentReminderError} filmSummary={filmSummary} fundingPending={fundingPending} stats={moduleStats} />;
+  return <HomeView tools={tools} loadError={error} documentSummary={documentSummary} documentReminderError={documentReminderError} filmSummary={filmSummary} fundingPending={fundingPending} stats={moduleStats} />;
 }

@@ -1,21 +1,24 @@
 :root {
   color-scheme: light dark;
   --ui-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  --ui-bg: light-dark(#f4f6f8, #101619);
-  --ui-surface: light-dark(#ffffff, #192226);
-  --ui-subtle: light-dark(#edf1f3, #222f34);
-  --ui-border: light-dark(#dbe2e5, #35454c);
-  --ui-text: light-dark(#18292f, #edf3f4);
-  --ui-muted: light-dark(#53676e, #aabcc2);
-  --ui-accent: light-dark(#096b62, #69dbcb);
-  --ui-action: light-dark(#087267, #69dbcb);
-  --ui-on-action: light-dark(#fff, #102b28);
-  --ui-selection: light-dark(#e0f2ee, #193d38);
-  --ui-success: light-dark(#147249, #83dfad);
-  --ui-warning: light-dark(#925408, #f2c575);
-  --ui-danger: light-dark(#ad342e, #ffa29a);
-  --ui-on-danger: light-dark(#fff, #3e1612);
-  --ui-radius: 12px;
+  --ui-number-font: "Avenir Next", "Segoe UI Variable Display", var(--ui-font);
+  --ui-bg: light-dark(#f6f6f2, #191b19);
+  --ui-surface: light-dark(#fdfdfb, #222522);
+  --ui-subtle: light-dark(#eef0ea, #2b302b);
+  --ui-border: light-dark(#e0e3db, #363c36);
+  --ui-text: light-dark(#252d27, #e8ebe5);
+  --ui-muted: light-dark(#5d665f, #adb6ab);
+  --ui-accent: light-dark(#406351, #a5c4ae);
+  --ui-action: light-dark(#303e35, #d4e2d6);
+  --ui-on-action: light-dark(#fff, #242d25);
+  --ui-selection: light-dark(#e8ede5, #313a31);
+  --ui-success: light-dark(#37664a, #a5cfaa);
+  --ui-warning: light-dark(#805736, #e5b989);
+  --ui-danger: light-dark(#963f38, #f2aaa1);
+  --ui-on-danger: light-dark(#fff, #391917);
+  --ui-shadow: 0 1px 2px light-dark(#20291b08, #0003), 0 10px 28px light-dark(#20291b05, #0002);
+  --ui-motion-ease: cubic-bezier(.2, .75, .25, 1);
+  --ui-radius: 13px;
   --ui-control-radius: 8px;
   --ui-control-height: 40px;
   --ui-compact-height: 32px;
@@ -23,8 +26,13 @@
   --ui-section-size: 18px;
   --ui-body-size: 15px;
   --ui-caption-size: 13px;
-  --ui-title-size: clamp(1.5rem, 1.2rem + 0.8vw, 2rem);
+  --ui-title-size: clamp(1.85rem, 1.5rem + 1.15vw, 2.55rem);
 }
 
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+@keyframes ui-enter {
+  from { opacity: .7; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

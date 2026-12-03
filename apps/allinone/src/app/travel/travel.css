@@ -29,22 +29,6 @@ body:has(.travel-page) > .site-main {
 .travel-hero {
   margin-top: 12px;
 }
-.travel-kicker {
-  font-size: 12px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-.travel-title {
-  margin-top: 8px;
-  font-size: 34px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.travel-sub {
-  margin-top: 6px;
-  color: var(--text-2);
-}
 
 .travel-note {
   margin-top: 12px;
@@ -70,18 +54,25 @@ body:has(.travel-page) > .site-main {
 
 /* —— 新建行程 —— */
 .new-trip-form {
-  margin-top: 20px;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(140px, auto) minmax(140px, 1.2fr) auto;
+  align-items: center;
   gap: 8px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
+  box-shadow: var(--ui-shadow);
 }
-.new-trip-title {
-  flex: 1 1 220px;
+@container workspace (max-width: 650px) {
+  .new-trip-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.new-trip-desc {
-  flex: 2 1 260px;
+@container workspace (max-width: 440px) {
+  .new-trip-form { grid-template-columns: minmax(0, 1fr); }
 }
 .new-trip-input {
+  min-width: 0;
   height: 44px;
   padding: 0 14px;
   border-radius: 12px;
@@ -202,7 +193,7 @@ textarea.input {
   margin-top: 24px;
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
 }
 .trip-card {
   position: relative;
@@ -247,9 +238,12 @@ textarea.input {
   background: var(--danger);
   border-color: var(--danger);
 }
-.trip-card:hover {
-  border-color: var(--accent);
-  transform: translateY(-2px);
+.trip-card:has(.trip-card-link:is(:hover, :focus-visible)) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.trip-card-link:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .trip-card:has(.trip-card-link:hover) { transform: translateY(-2px); }
 }
 .trip-card-cover {
   height: 140px;
@@ -264,10 +258,13 @@ textarea.input {
   height: 100%;
   object-fit: cover;
 }
-.trip-card-cover-empty {
-  font-size: 40px;
-  opacity: 0.6;
+.trip-card-cover .tool-icon {
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
+.trip-card-cover .tool-icon svg { width: 22px; height: 22px; }
 .trip-card-body {
   padding: 14px 16px 16px;
 }

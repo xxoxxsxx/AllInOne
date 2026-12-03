@@ -45,7 +45,6 @@ export default async function SchedulePage({
 
       <div className="page-head ui-heading">
         <div>
-          <span className="eyebrow ui-kicker">SCHEDULE</span>
           <h1>自动查询</h1>
           <p className="ui-subtitle">设置时间段按间隔查询，也可以保留固定时间点。离线错过的查询不会补跑。</p>
         </div>
@@ -57,7 +56,6 @@ export default async function SchedulePage({
 
       <div className="settings-grid schedule-controls">
         <section className="card">
-          <span className="eyebrow">TIMEZONE</span>
           <h2>显示与执行时区</h2>
           <p className="muted">所有时间点共用同一时区，夏令时由系统自动处理。</p>
           <form action={zoneAction}>
@@ -74,7 +72,6 @@ export default async function SchedulePage({
           </form>
         </section>
         <section className="card">
-          <span className="eyebrow">NEW TIME</span>
           <h2>添加查询时间</h2>
           <p className="muted">使用 {tz} 的 24 小时制时间。</p>
           <form action={scheduleAddAction}>
@@ -90,7 +87,6 @@ export default async function SchedulePage({
       </div>
 
       <section className="card">
-        <span className="eyebrow">QUERY WINDOWS</span>
         <h2>时间段查询</h2>
         <p>按 {tz} 执行。结束时间早于开始时间表示跨到次日；结束时刻不再查询。下一时段自动恢复查询。</p>
         <form action={windowDefaultAction} className="default-limit-form">
@@ -199,7 +195,6 @@ export default async function SchedulePage({
       <section className="card schedule-list">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">DAILY RUNS</span>
             <h2>已配置的时间</h2>
             <p>你可以修改、暂停或删除任一时间点。</p>
           </div>

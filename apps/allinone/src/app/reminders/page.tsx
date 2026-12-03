@@ -83,8 +83,10 @@ export default function RemindersPage() {
   return (
     <main className="rem-page">
       <Link href="/" className="rem-back">← 工具箱</Link>
-      <ReminderPushSettings initial={getModulePolicy(getRemindersDB(), "reminders")} />
-      <RemindersClient initialReminders={reminders} />
+      <RemindersClient
+        initialReminders={reminders}
+        pushSettings={<ReminderPushSettings initial={getModulePolicy(getRemindersDB(), "reminders")} />}
+      />
     </main>
   );
 }

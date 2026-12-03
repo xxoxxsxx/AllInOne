@@ -18,20 +18,25 @@ body {
 .wrap { max-width: 720px; margin: 0 auto; padding: 40px 20px 56px; }
 .head .back { color: var(--muted); text-decoration: none; font-size: 13px; }
 .head .back:hover { color: var(--accent); }
-.kicker { margin: 18px 0 0; font-size: 12px; letter-spacing: 0.28em; color: var(--accent); font-weight: 600; }
-h1 { margin: 6px 0 10px; font-size: var(--ui-title-size); letter-spacing: -0.025em; }
+h1 { margin: 16px 0 8px; font-size: var(--ui-title-size); letter-spacing: -.032em; }
 .sub { margin: 0; color: var(--muted); }
 
-.tabs { display: flex; gap: 8px; margin: 26px 0 14px; }
-.tab {
-  flex: 1; padding: 11px 0; border: 1px solid var(--line); border-radius: var(--ui-control-radius);
-  background: var(--card); color: var(--muted); font-size: 15px; cursor: pointer;
+.tabs {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  margin: 22px 0 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--ui-subtle);
 }
-.tab.active { background: var(--ui-action); border-color: var(--ui-action); color: var(--ui-on-action); font-weight: 600; }
+.ui-kit .tabs .tab { --control-height: 34px; --control-bg: transparent; --control-fg: var(--muted); --control-border: transparent; }
+.ui-kit .tabs .tab.active { --control-bg: var(--card); --control-fg: var(--ink); --control-hover: var(--card); --control-border: var(--line); --control-shadow: var(--ui-shadow); }
 
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--ui-radius);
-  padding: 22px 22px 24px; box-shadow: 0 10px 40px rgba(15, 23, 42, 0.05);
+  padding: clamp(14px, 2.5vw, 22px); box-shadow: var(--ui-shadow);
 }
 .lbl { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
 textarea, select {
@@ -40,8 +45,7 @@ textarea, select {
 }
 textarea:focus, select:focus, .drop:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .row { display: flex; gap: 14px; flex-wrap: wrap; }
-.field { min-width: 160px; }
-.field.grow { flex: 1; }
+.field { flex: 1 1 130px; min-width: 0; }
 .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -54,12 +58,26 @@ textarea:focus, select:focus, .drop:focus { outline: 2px solid var(--accent); ou
 .hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 .hint.err { color: var(--err); }
 
+.qr-output {
+  min-width: 0;
+  min-height: 128px;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  margin-top: 13px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-subtle);
+  text-align: center;
+}
+.qr-output .hint, .qr-output .preview { margin: 0; }
 .preview { margin-top: 18px; text-align: center; }
 .preview canvas { max-width: 100%; border: 1px solid var(--line); border-radius: var(--ui-control-radius); background: #fff; }
 
 .drop {
-  border: 2px dashed var(--line); border-radius: 16px; padding: 34px 18px;
-  text-align: center; cursor: pointer; background: var(--card);
+  border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: var(--ui-radius); padding: 34px 18px;
+  text-align: center; cursor: pointer; background: var(--ui-subtle);
 }
 .drop.over { border-color: var(--accent); background: var(--ui-selection); }
 .drop-main { margin: 0; font-weight: 600; }
@@ -76,7 +94,15 @@ textarea:focus, select:focus, .drop:focus { outline: 2px solid var(--accent); ou
   .wrap { padding: 24px 16px 40px; }
   .card { padding: 18px 16px; }
   textarea, select, .read-out textarea { font-size: 16px; }
-  .field { flex: 1 1 160px; min-width: 0; }
   .btn, .tab { min-height: 44px; }
   .read-grid .preview { max-width: 100%; }
+}
+
+@media (min-width: 800px) {
+  .qr-output { margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qr-workspace:not([hidden]) { animation: ui-enter 170ms var(--ui-motion-ease) both; }
+  .drop { transition: background-color 150ms ease, border-color 150ms ease; }
 }

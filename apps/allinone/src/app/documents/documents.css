@@ -4,9 +4,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* 柔和青绿（muted teal）：用于「尚未生效」状态与 hero 点缀，浅深色模式各取一档。 */
-  --docs-teal: light-dark(#0f766e, #2dd4bf);
-  --docs-teal-soft: light-dark(rgb(15 118 110 / 10%), rgb(45 212 191 / 14%));
+  --docs-teal: light-dark(#525d7a, #bdc4de);
+  --docs-teal-soft: color-mix(in srgb, var(--docs-teal) 10%, var(--surface));
 }
 
 .docs-back {
@@ -24,80 +23,58 @@
 .docs-root {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-/* ---- Hero：柔和青绿面板，强化留白与层级 ---- */
-
-.docs-hero {
-  position: relative;
-  overflow: hidden;
-  padding: 28px 28px 24px;
-  border: 1px solid color-mix(in srgb, var(--docs-teal) 26%, var(--border));
-  border-radius: calc(var(--radius) + 6px);
-  background:
-    radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--docs-teal) 14%, transparent), transparent 55%),
-    radial-gradient(110% 130% at 100% 0%, color-mix(in srgb, var(--docs-teal) 8%, transparent), transparent 60%),
-    var(--surface);
-}
-
-.docs-kicker {
-  margin: 0;
-  color: var(--docs-teal);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.docs-title {
-  margin: 6px 0 6px;
-  font-size: 30px;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-.docs-sub {
-  margin: 0;
-  color: var(--text-2);
-  max-width: 52ch;
-}
-
-.docs-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 18px;
-  flex-wrap: wrap;
 }
 
 .docs-stats {
-  display: flex;
-  gap: 8px;
-  margin-top: 18px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .docs-stat {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
-  color: var(--text-2);
-  cursor: pointer;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-control-radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
 }
 
 .docs-stat strong {
   color: var(--text);
-  font-size: 15px;
+  font: 650 1.1rem/1 var(--ui-number-font);
+  font-variant-numeric: tabular-nums;
 }
 
-.docs-stat.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.docs-stat:hover, .docs-stat.is-active { background: var(--accent-soft); }
+.docs-stat.is-active { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.docs-stat-warn strong { color: var(--warn); }
+.docs-stat-danger strong { color: var(--danger); }
+
+.docs-utilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 13px;
+}
+.docs-utilities a:hover { text-decoration: underline; }
+
+@container workspace (min-width: 820px) {
+  .docs-stats { grid-template-columns: 1fr; }
+}
+@container workspace (max-width: 530px) {
+  .docs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .docs-stat-upcoming.is-active {
@@ -120,6 +97,11 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
 }
 
 .docs-filters select,
@@ -182,8 +164,7 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(4px);
+  background: var(--surface);
   font-size: 16px;
   line-height: 1;
 }
@@ -1245,18 +1226,7 @@
   }
 }
 
-/* ---- 移动端 ---- */
-@media (max-width: 640px) {
-  /* hero 收紧：与 /documents/settings 移动端（.rpg-page .docs-hero）保持一致 */
-  .docs-hero {
-    padding: 20px 16px 18px;
-  }
-
-  .docs-title {
-    font-size: 24px;
-  }
-}
-
+/* ---- 动效 ---- */
 @media (prefers-reduced-motion: reduce) {
   .docs-card {
     transition: none;

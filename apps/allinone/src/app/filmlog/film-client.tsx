@@ -80,7 +80,6 @@ export function FilmClient({ rolls, today, options }: { rolls: FilmRoll[]; today
   return <>
     <header className="fl-hero ui-heading">
       <div className="fl-hero-text">
-        <p className="fl-kicker ui-kicker">FILM LOG</p>
         <h1>胶卷日志</h1>
         <p className="fl-sub ui-subtitle">记录胶卷的库存、拍摄、冲洗和费用。</p>
       </div>
@@ -144,7 +143,7 @@ export function FilmClient({ rolls, today, options }: { rolls: FilmRoll[]; today
     {visible.length === 0 ? <p className="fl-empty">{rolls.length ? "没有找到匹配的胶卷。" : "还没有记录。点击「记录一卷」，从你的第一卷开始。"}</p> : stages.map(stage => { const group = visible.filter(r => r.status === stage.id); if (!group.length) return null; return <div className="fl-stage" key={stage.id}><h3><span className="fl-stage-name">{stage.name}</span><span className="fl-stage-count">{group.length} 卷</span></h3><div className="fl-grid">{group.map(r => {const exp=expiry(r.expiresAt,today); const nowIndex = stages.findIndex(s => s.id === r.status); return <article className="fl-card" key={r.id}>
       <div className="fl-sprocket" aria-hidden="true" />
       <div className="fl-card-body">
-      <div className="fl-card-head"><div><p className="fl-brand">{r.brand || "FILM ROLL"}</p><h4>{r.film}</h4></div><span className={`fl-status fl-status-${r.status}`}>{label(r.status)}</span></div>
+      <div className="fl-card-head"><div>{r.brand && <p className="fl-brand">{r.brand}</p>}<h4>{r.film}</h4></div><span className={`fl-status fl-status-${r.status}`}>{label(r.status)}</span></div>
       <p className="fl-meta">{[r.iso && `ISO ${r.iso}`,r.format,r.frames && `${r.frames} 张`,r.batch && `批次 ${r.batch}`].filter(Boolean).join(" · ") || "规格待补充"}</p>
       {exp && <span className={`fl-expiry fl-expiry-${exp.cls}`}>{exp.text}</span>}
       <ol className="fl-flow">{stages.map((s, i) => <li key={s.id} className={i === nowIndex ? "is-now" : i < nowIndex ? "is-done" : ""}><i aria-hidden="true" /><span>{s.name}</span></li>)}</ol>

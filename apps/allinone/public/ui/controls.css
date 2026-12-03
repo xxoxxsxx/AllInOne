@@ -3,6 +3,7 @@
   --control-fg: var(--ui-text);
   --control-border: var(--ui-border);
   --control-hover: var(--ui-subtle);
+  --control-shadow: none;
 }
 .ui-tool .qr-workspace:has(#gen-preview:not([hidden])) #gen-placeholder { display: none; }
 
@@ -32,8 +33,14 @@
   letter-spacing: normal;
   text-align: center;
   text-decoration: none;
-  box-shadow: none;
+  box-shadow: var(--control-shadow);
   cursor: pointer;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms var(--ui-motion-ease);
+
+    &:active:not(:disabled, [aria-disabled="true"]) { transform: translateY(1px); }
+  }
 
   &:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--control-hover);
@@ -56,6 +63,7 @@
   --control-fg: var(--ui-on-action);
   --control-border: var(--ui-action);
   --control-hover: color-mix(in srgb, var(--ui-action) 86%, var(--ui-text));
+  --control-shadow: inset 0 1px 0 #fff2, 0 2px 3px #171e1617;
 }
 
 .ui-kit :is(
@@ -70,12 +78,12 @@
 }
 
 .ui-kit :is(
-  .fund-tabs .active, .docs-view-btn.is-active, .category-chip[aria-pressed="true"],
+  .docs-view-btn.is-active, .category-chip[aria-pressed="true"], .ui-button[aria-current="page"],
   .ui-tool .tab.active, .ui-tool .ratio-button.active
 ) {
   --control-bg: var(--ui-selection);
   --control-fg: var(--ui-accent);
-  --control-border: var(--ui-accent);
+  --control-border: color-mix(in srgb, var(--ui-accent) 35%, var(--ui-border));
   --control-hover: var(--ui-selection);
 }
 
@@ -87,7 +95,7 @@
 }
 
 .ui-kit :is(.docs-icon-btn, .travel-page .icon-btn) { --control-padding: 4px; }
-.ui-kit :is(button, .ui-button):is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
+.ui-kit :is(button, .ui-button):is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; box-shadow: none; }
 
 .ui-kit :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), select, textarea) {
   min-height: var(--ui-control-height);
@@ -123,7 +131,7 @@
 .ui-tool #gen-preview { margin-top: 0; }
 .ui-tool .qr-workspace > * { min-width: 0; }
 @media (min-width: 800px) {
-  .ui-tool .qr-workspace:not([hidden]) {
+  .ui-tool :is(#panel-gen, #panel-read:has(#read-out:not([hidden]))):not([hidden]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
     gap: 24px;

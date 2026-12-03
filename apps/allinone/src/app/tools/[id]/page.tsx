@@ -22,9 +22,12 @@ export default async function ToolDetailPage({ params }: ToolDetailProps) {
     return (
       <main className="portal-embed">
         <header className="ui-heading">
-          <div>
-            <h1>{tool.name}</h1>
-            <p className="ui-subtitle">{tool.description}</p>
+          <div className="portal-embed-title">
+            <ToolIcon icon={tool.icon} />
+            <div>
+              <h1>{tool.name}</h1>
+              <p className="ui-subtitle">{tool.description}</p>
+            </div>
           </div>
           <a className="ui-button" href={tool.entry} target="_blank" rel="noopener noreferrer">独立打开 ↗</a>
         </header>

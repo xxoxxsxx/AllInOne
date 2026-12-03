@@ -44,12 +44,6 @@
   line-height: 1;
 }
 
-/* ---- Hero：沿用证件夹 .docs-hero 青绿渐变，只在移动端收紧内边距 ---- */
-
-.rpg-page .docs-hero {
-  padding: 26px 24px 22px;
-}
-
 /* ---- 调度器禁用警告：琥珀色提示条 ---- */
 
 .rpg-callout {
@@ -245,14 +239,6 @@
 /* ---- 响应式：320px 起可用，640px 以下收紧行内布局 ---- */
 
 @media (max-width: 640px) {
-  .rpg-page .docs-hero {
-    padding: 20px 16px 18px;
-  }
-
-  .rpg-page .docs-title {
-    font-size: 24px;
-  }
-
   .rpg-card {
     gap: 12px;
     padding: 14px;

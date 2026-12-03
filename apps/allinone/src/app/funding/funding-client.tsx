@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { showToast } from "@/components/action-toast";
+import { ToolIcon } from "@/components/tool-icon";
 import type {
   Account,
   Batch,
@@ -12,6 +13,15 @@ import type {
 } from "@/lib/funding/types";
 
 const API = "/api/funding/v1";
+const tabs = [
+  ["overview", "入金与汇款"],
+  ["transfers", "全部流水"],
+  ["funds", "银行资金"],
+  ["settings", "目标与账户"],
+  ["changes", "修改记录"],
+] as const;
+type Tab = (typeof tabs)[number][0];
+
 // getRandomValues also works on plain HTTP LAN origins, unlike randomUUID.
 function requestKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
@@ -105,11 +115,12 @@ export default function FundingClient() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState<Tab>("overview");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
+  const reviewPanel = useRef<HTMLDetailsElement>(null);
   const [form, setForm] = useState<Form>({});
   const [allocations, setAllocations] = useState<
     { batchId: string; amount: string }[]
@@ -120,6 +131,11 @@ export default function FundingClient() {
   const crossBorder = bankFlow && form.crossBorder === "true";
   const historical = (form.kind === "broker" || crossBorder) && form.historical === "true";
   const historicalRemittance = crossBorder && historical;
+  const showDialog = useCallback((dialog: HTMLDialogElement | null) => {
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   const load = useCallback(async () => {
     const [a, b, t, g, s, c] = await Promise.all([
       api<Account[]>("/accounts"),
@@ -175,6 +191,24 @@ export default function FundingClient() {
     setModal(kind);
     setError("");
     setIdempotency(requestKey());
+  }
+  function dismissModal() {
+    if (busy) return;
+    setModal(null);
+    setError("");
+  }
+  function switchTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+      case "ArrowRight": next = (index + 1) % tabs.length; break;
+      case "Home": next = 0; break;
+      case "End": next = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    setTab(tabs[next][0]);
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
   }
   function changeAllocations(next: typeof allocations) {
     setAllocations(next);
@@ -507,12 +541,21 @@ export default function FundingClient() {
   const pendingPaths = transfers.filter((transfer) => transfer.status !== "void" && (transfer.pathStatus !== "verified"
     || (transfer.kind === "broker" && transfer.historical && !transfer.allocations.length)));
   useEffect(() => {
-    if (loading || window.location.hash !== "#fund-review") return;
-    const panel = document.querySelector<HTMLDetailsElement>("#fund-review");
-    if (panel) {
-      panel.open = true;
-      panel.scrollIntoView();
+    function revealReview() {
+      if (loading || window.location.hash !== "#fund-review") return;
+      if (tab !== "overview") {
+        setTab("overview");
+        return;
+      }
+      const panel = reviewPanel.current;
+      if (panel) {
+        panel.open = true;
+        panel.scrollIntoView();
+      }
     }
+    if (tab === "overview") revealReview();
+    window.addEventListener("hashchange", revealReview);
+    return () => window.removeEventListener("hashchange", revealReview);
   }, [loading, tab]);
 
   const confirmed = transfers.filter((t) => t.status === "confirmed");
@@ -522,13 +565,14 @@ export default function FundingClient() {
   for (const t of deposits)
     deposited.set(t.receivedCurrency,
       (deposited.get(t.receivedCurrency) ?? 0n) + BigInt(t.receivedAmount));
+  const reviewCount = pendingBatches.length + pendingPaths.length;
   const ledger = (title: string, id: string, rows: Transfer[], remittance = false) => {
     const day = (t: Transfer) => dateValue(remittance ? t.occurredAt : t.confirmedAt || t.occurredAt);
     const sorted = [...rows].sort((left, right) => day(right).localeCompare(day(left)) || (right.number ?? 0) - (left.number ?? 0));
     return (
       <section className="fund-card" id={id}>
-        <div className="fund-head">
-          <h2>{title}明细 · {rows.length} 笔</h2>
+        <div className="fund-head fund-ledger-head">
+          <h2><ToolIcon icon={remittance ? "map" : "chart"} />{title}<span className="fund-count">{rows.length} 笔</span></h2>
           <button onClick={() => open("transfer", remittance
             ? { kind: "exchange", crossBorder: "true", historical: "true", currency: "CNY", receivedCurrency: "HKD" }
             : { kind: "broker" })}>
@@ -536,25 +580,34 @@ export default function FundingClient() {
           </button>
         </div>
         {!rows.length ? (
-          <p className="fund-muted">{remittance
-            ? "暂无已确认的跨境汇款。可补录，或到「全部流水」标记已有汇款。"
+          <p className="fund-ledger-empty fund-muted">{remittance
+            ? "暂无已到账的跨境汇款。可补录，或在「全部流水」标记已有汇款。"
             : "暂无已到账的券商入金。"}</p>
         ) : (
-          <ul className="fund-ledger">
-            {sorted.map((t) => (
-              <li key={t.id}>
-                <strong>{transferNumber(t)}</strong>
-                <div>
-                  {accountName(t.fromAccountId)} → {accountName(t.toAccountId)}
-                  <small>{day(t)}</small>
-                </div>
-                <div className="fund-ledger-amount">
-                  <strong>{display(remittance ? t.amount : t.receivedAmount)} {remittance ? t.currency : t.receivedCurrency}</strong>
-                  {remittance && <small>到账 {display(t.receivedAmount)} {t.receivedCurrency}</small>}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="fund-ledger-labels" aria-hidden="true">
+              <span>序号</span><span>资金路径</span><span>{remittance ? "汇出 / 到账" : "到账金额"}</span>
+            </div>
+            <ul className="fund-ledger">
+              {sorted.map((t) => (
+                <li key={t.id}>
+                  <strong className="fund-reference">{transferNumber(t)}</strong>
+                  <div>
+                    <div className="fund-route">
+                      <span>{accountName(t.fromAccountId)}</span>
+                      <span className="fund-route-arrow">→</span>
+                      <strong>{accountName(t.toAccountId)}</strong>
+                    </div>
+                    <time dateTime={day(t)}>{day(t)}</time>
+                  </div>
+                  <div className="fund-ledger-amount">
+                    <strong>{display(remittance ? t.amount : t.receivedAmount)} <span>{remittance ? t.currency : t.receivedCurrency}</span></strong>
+                    {remittance && <small>到账 {display(t.receivedAmount)} {t.receivedCurrency}</small>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     );
@@ -562,37 +615,32 @@ export default function FundingClient() {
 
   return (
     <>
-      <div className="fund-head ui-heading">
-        <div>
-          <h1>券商入金</h1>
-          <p className="fund-muted ui-subtitle">
-            券商入金和内地汇款分开记，每笔都有独立序号。
-          </p>
-        </div>
-        <div className="fund-actions ui-actions">
+      <header className="desk-heading fund-title">
+        <h1>券商入金</h1>
+        <div className="fund-actions">
           <button onClick={() => open("batch")}>登记银行资金</button>
           <button className="primary" onClick={() => open("transfer")}>
-            ＋ 登记入金 / 转账
+            <span aria-hidden="true">＋</span> 登记入金 / 转账
           </button>
         </div>
-      </div>
-      <nav className="fund-tabs" aria-label="台账页面">
-        {[
-          ["overview", "入金与汇款"],
-          ["transfers", "全部流水"],
-          ["funds", "银行资金"],
-          ["settings", "目标与账户"],
-          ["changes", "修改记录"],
-        ].map(([id, label]) => (
+      </header>
+      <div className="fund-tabs" role="tablist" aria-label="台账页面">
+        {tabs.map(([id, label], index) => (
           <button
             key={id}
-            className={tab === id ? "active" : ""}
+            id={`fund-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="fund-panel"
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
+            onKeyDown={(event) => switchTab(event, index)}
           >
             {label}
           </button>
         ))}
-      </nav>
+      </div>
       {error && !modal && (
         <div className="fund-error" role="alert">
           {error}
@@ -606,31 +654,46 @@ export default function FundingClient() {
           </button>
         </div>
       )}
-      {loading ? (
-        <p className="fund-empty">正在读取台账…</p>
-      ) : (
-        <>
+      <div className="fund-panel" id="fund-panel" key={tab} role="tabpanel" aria-labelledby={`fund-tab-${tab}`} tabIndex={0}>
+        {loading && <p className="fund-empty" role="status">正在读取台账…</p>}
+        {!loading && (
+          <>
           {tab === "overview" && (
             <>
-              <div className="fund-snapshot">
-                <a className="fund-card" href="#fund-deposits">
+              <section className="fund-snapshot" aria-label="台账摘要">
+                <a className="fund-metric fund-metric-main" href="#fund-deposits">
                   <h2>券商实际入金</h2>
-                  <div className="fund-number">{deposits.length} 笔</div>
-                  <p className="fund-muted">{[...deposited].sort(([left], [right]) => left.localeCompare(right)).map(([currency, amount]) =>
-                    display(amount.toString()) + " " + currency).join(" · ") || "只计券商已到账"}</p>
+                  <span className="fund-metric-arrow" aria-hidden="true">↓</span>
+                  {deposited.size > 0 ? (
+                    <ul className="fund-totals" aria-label="分币种到账合计">
+                      {[...deposited].sort(([left], [right]) => left.localeCompare(right)).map(([currency, amount]) => (
+                        <li key={currency}>{display(amount.toString())} <span>{currency}</span></li>
+                      ))}
+                    </ul>
+                  ) : <p className="fund-metric-note">暂无到账金额</p>}
+                  <p className="fund-metric-note">已到账 {deposits.length} 笔</p>
                 </a>
-                <a className="fund-card" href="#fund-remittances">
+                <a className="fund-metric" href="#fund-remittances">
                   <h2>内地转账到香港</h2>
-                  <div className="fund-number">{remittances.length} 笔</div>
-                  <p className="fund-muted">已登记、已到账；不含香港银行间转账</p>
+                  <span className="fund-metric-arrow" aria-hidden="true">↓</span>
+                  <p className="fund-number"><strong>{remittances.length}</strong> 笔</p>
+                  <p className="fund-metric-note">已确认到账</p>
                 </a>
-              </div>
-              <div className="ui-split funding-workspace">
-                <div>
-                  {ledger("券商实际入金", "fund-deposits", deposits)}
-                  {ledger("内地转账到香港", "fund-remittances", remittances, true)}
+                <a className="fund-metric fund-metric-review" href="#fund-review" onClick={() => {
+                  if (reviewPanel.current) reviewPanel.current.open = true;
+                }}>
+                  <h2>待核实</h2>
+                  <span className="fund-metric-arrow" aria-hidden="true">↓</span>
+                  <p className="fund-number"><strong>{reviewCount}</strong> 项</p>
+                  <p className="fund-metric-note">资金来源与转账路径</p>
+                </a>
+              </section>
+              <div className="funding-workspace">
+                <div className="fund-ledgers">
+                  {ledger("入金明细", "fund-deposits", deposits)}
+                  {ledger("汇款明细", "fund-remittances", remittances, true)}
                 </div>
-                <aside className="ui-rail" aria-label="资金进度与待办">
+                <aside className="fund-rail" aria-label="资金进度与待办">
                   <section className="fund-card">
                     <div className="fund-head">
                       <h2>目标进度</h2>
@@ -650,6 +713,7 @@ export default function FundingClient() {
                         const target = BigInt(g.amount);
                         const percent =
                           target > 0n ? Number((total * 10000n) / target) / 100 : 0;
+                        const progress = Math.min(percent, 100);
                         const floor = BigInt(extra.floorAmount || "0");
                         return (
                           <div key={g.id}>
@@ -660,10 +724,12 @@ export default function FundingClient() {
                               {display(total.toString())} / {display(g.amount)}{" "}
                               <strong>（{percent}%）</strong>
                             </div>
-                            <progress
-                              max={100}
-                              value={Math.min(percent, 100)}
+                            <div
+                              className="fund-progress"
+                              role="progressbar"
                               aria-label={`${g.name}完成率`}
+                              aria-valuenow={progress}
+                              style={{ background: `linear-gradient(to right, var(--accent) ${progress}%, var(--surface-2) ${progress}%)` }}
                             />
                             <p className="fund-muted">
                               {g.accountId ? accountName(g.accountId) : "全部券商"}{" "}
@@ -701,8 +767,11 @@ export default function FundingClient() {
                       ))}
                     </div>
                   </section>}
-                  <details className="fund-card" id="fund-review">
-                    <summary>来源与路径 · {pendingBatches.length + pendingPaths.length} 项待核实</summary>
+                  <details className="fund-card" id="fund-review" ref={reviewPanel}>
+                    <summary>
+                      <span>来源与路径</span>{" "}
+                      <span className="fund-count">{reviewCount} 项待核实</span>
+                    </summary>
                     <h3>来源核实待办 · {pendingBatches.length}</h3>
                     {pendingBatches.map((b) => (
                       <div
@@ -842,7 +911,7 @@ export default function FundingClient() {
                           </small>
                         </td>
                         <td>
-                          <span className="fund-badge">
+                          <span className="fund-badge" data-status={t.status}>
                             {statusText[t.status]}
                           </span>
                           <small>
@@ -1189,16 +1258,20 @@ export default function FundingClient() {
               {!changes.length && <p className="fund-empty">暂无修改记录。</p>}
             </section>
           )}
-        </>
-      )}
+          </>
+        )}
+      </div>
       {modal && (
-        <div className="fund-overlay">
-          <section
-            className="fund-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fund-dialog-title"
-          >
+        <dialog
+          ref={showDialog}
+          className="fund-dialog"
+          aria-labelledby="fund-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            dismissModal();
+          }}
+        >
+          <header className="fund-dialog-heading">
             <h2 id="fund-dialog-title">
               {
                 {
@@ -1215,12 +1288,11 @@ export default function FundingClient() {
                 }[modal]
               }
             </h2>
-            {error && (
-              <div className="fund-error" role="alert">
-                {error}
-              </div>
-            )}
-            <form className="fund-form" onSubmit={submit}>
+            <button className="fund-dialog-close" type="button" aria-label="关闭" disabled={busy} onClick={dismissModal}>×</button>
+          </header>
+          <form className="fund-form" onSubmit={submit}>
+            <div className="fund-fields">
+              {error && <div className="wide fund-error" role="alert">{error}</div>}
               {modal === "account" && (
                 <>
                   {input("name", "账户名称", "text", true)}
@@ -1376,24 +1448,15 @@ export default function FundingClient() {
                   />
                 </label>
               )}
-              <footer>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setModal(null);
-                    setError("");
-                  }}
-                >
-                  取消
-                </button>
-                <button className="primary" disabled={busy} type="submit">
-                  {busy ? "保存中…" : "保存"}
-                </button>
-              </footer>
-            </form>
-          </section>
-        </div>
+            </div>
+            <footer>
+              <button type="button" disabled={busy} onClick={dismissModal}>取消</button>
+              <button className="primary" disabled={busy} type="submit">
+                {busy ? "保存中…" : "保存"}
+              </button>
+            </footer>
+          </form>
+        </dialog>
       )}
     </>
   );

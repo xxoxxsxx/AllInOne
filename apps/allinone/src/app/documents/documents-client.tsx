@@ -1079,15 +1079,14 @@ export function DocumentsClient(props: {
 
   return (
     <div className="docs-root">
-      <header className="docs-hero ui-heading ui-heading-stack">
-        <p className="docs-kicker ui-kicker">Document Vault</p>
-        <h1 className="docs-title">证件夹</h1>
-        <p className="docs-sub ui-subtitle">集中管理证件与签证的有效期、扫描件和标签，到期前站内提醒。</p>
-        <div className="docs-actions ui-actions">
-          <button type="button" className="docs-btn docs-btn-primary" onClick={openNew}>＋ 新增证件</button>
+      <header className="docs-hero ui-heading">
+        <div>
+          <h1>证件夹</h1>
+          <p className="ui-subtitle">管理证件有效期、扫描件和标签。</p>
+        </div>
+        <div className="ui-actions">
           <button type="button" className="docs-btn" onClick={() => setManageOpen(true)}>管理分类 / 持有人</button>
-          <a className="docs-btn" href="/documents/settings">到期提醒设置</a>
-          <a className="docs-btn" href="/api/documents/backup" download>导出备份</a>
+          <button type="button" className="docs-btn docs-btn-primary" onClick={openNew}>＋ 新增证件</button>
         </div>
       </header>
 
@@ -1099,6 +1098,7 @@ export function DocumentsClient(props: {
                 <button
                   type="button"
                   className={`docs-stat${statusFilter === "all" ? " is-active" : ""}`}
+                  aria-pressed={statusFilter === "all"}
                   onClick={() => setStatusFilter("all")}
                 >
                   全部 <strong>{summary.total}</strong>
@@ -1106,6 +1106,7 @@ export function DocumentsClient(props: {
                 <button
                   type="button"
                   className={`docs-stat docs-stat-upcoming${statusFilter === "upcoming" ? " is-active" : ""}`}
+                  aria-pressed={statusFilter === "upcoming"}
                   onClick={() => setStatusFilter(statusFilter === "upcoming" ? "all" : "upcoming")}
                 >
                   尚未生效 <strong>{summary.upcoming}</strong>
@@ -1113,6 +1114,7 @@ export function DocumentsClient(props: {
                 <button
                   type="button"
                   className={`docs-stat docs-stat-warn${statusFilter === "expiring" ? " is-active" : ""}`}
+                  aria-pressed={statusFilter === "expiring"}
                   onClick={() => setStatusFilter(statusFilter === "expiring" ? "all" : "expiring")}
                 >
                   即将到期 <strong>{summary.expiring}</strong>
@@ -1120,10 +1122,15 @@ export function DocumentsClient(props: {
                 <button
                   type="button"
                   className={`docs-stat docs-stat-danger${statusFilter === "expired" ? " is-active" : ""}`}
+                  aria-pressed={statusFilter === "expired"}
                   onClick={() => setStatusFilter(statusFilter === "expired" ? "all" : "expired")}
                 >
                   已过期 <strong>{summary.expired}</strong>
                 </button>
+              </div>
+              <div className="docs-utilities">
+                <a href="/documents/settings">到期提醒设置</a>
+                <a href="/api/documents/backup" download>导出备份</a>
               </div>
           </section>
         </aside>
@@ -1165,6 +1172,7 @@ export function DocumentsClient(props: {
               type="button"
               className={`docs-view-btn${view === "card" ? " is-active" : ""}`}
               aria-pressed={view === "card"}
+              aria-label="卡片视图"
               title="卡片视图"
               onClick={() => setView("card")}
             >
@@ -1174,6 +1182,7 @@ export function DocumentsClient(props: {
               type="button"
               className={`docs-view-btn${view === "list" ? " is-active" : ""}`}
               aria-pressed={view === "list"}
+              aria-label="列表视图"
               title="列表视图"
               onClick={() => setView("list")}
             >
