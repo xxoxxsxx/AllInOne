@@ -5,8 +5,59 @@ import type { ConfigOption } from "@/lib/ledger/config";
 import type { EventFilters } from "@/lib/ledger/events";
 import { getEventKindOptions } from "@/lib/ledger/events";
 
+export function EventMonthForm({
+  month,
+  currentMonth,
+  previousMonth,
+  filterQuery,
+  invalidMonth,
+}: {
+  month: string;
+  currentMonth: string;
+  previousMonth: string;
+  filterQuery: string;
+  invalidMonth: boolean;
+}) {
+  const filters = new URLSearchParams(filterQuery);
+  function monthHref(value: string) {
+    const query = new URLSearchParams(filters);
+    query.set("month", value);
+    return `/events?${query}`;
+  }
+
+  return (
+    <form action="/events" method="get" className="mb-4 rounded-lg border border-border bg-background p-3">
+      {[...filters].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium">按月查询</span>
+          <input
+            type="month"
+            name="month"
+            min="0001-01"
+            max="9999-12"
+            pattern="(?!0000)[0-9]{4}-(0[1-9]|1[0-2])"
+            placeholder="YYYY-MM"
+            title="月份格式为 YYYY-MM，例如 2026-02"
+            required
+            defaultValue={month || currentMonth}
+            className="min-w-0 rounded-lg border border-border px-3"
+          />
+        </label>
+        <button type="submit" className="ui-button ui-primary">查询并计算</button>
+        <div className="flex flex-wrap gap-2">
+          <Link className="ui-button" href={monthHref(currentMonth)} aria-current={month === currentMonth ? "page" : undefined}>本月</Link>
+          <Link className="ui-button" href={monthHref(previousMonth)} aria-current={month === previousMonth ? "page" : undefined}>上月</Link>
+        </div>
+      </div>
+      {invalidMonth && <p className="mt-2 text-sm text-(--ui-danger)" role="alert">月份无效，请重新选择。</p>}
+    </form>
+  );
+}
+
 type EventFiltersProps = {
   filters: EventFilters;
+  calculateProfit: boolean;
   hiddenFields?: ReactNode;
   packages: ConfigOption[];
   platforms: ConfigOption[];
@@ -15,6 +66,7 @@ type EventFiltersProps = {
 
 export function EventFiltersForm({
   filters,
+  calculateProfit,
   hiddenFields,
   packages,
   platforms,
@@ -32,7 +84,7 @@ export function EventFiltersForm({
   ].join("|");
 
   return (
-    <form key={formKey} className="space-y-3">
+    <form action="/events" method="get" key={formKey} className="space-y-3">
       {hiddenFields}
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -146,26 +198,16 @@ export function EventFiltersForm({
       </div>
 
       <div className="flex flex-wrap gap-2 pt-1">
-        <button
-          type="submit"
-          className="inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-5 text-sm font-medium text-white transition hover:opacity-90"
-        >
-          应用筛选
+        {calculateProfit && <input type="hidden" name="calculate" value="1" />}
+        <button type="submit" className="ui-button ui-primary">
+          {calculateProfit ? "应用筛选并计算" : "应用筛选"}
         </button>
-        <button
-          type="submit"
-          name="calculate"
-          value="1"
-          className="inline-flex h-11 items-center justify-center rounded-2xl border border-accent px-5 text-sm font-medium text-accent transition hover:bg-accent hover:text-white"
-        >
-          计算基础毛利
-        </button>
-        <Link
-          href="/events"
-          className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-5 text-sm text-foreground transition hover:border-accent hover:text-accent"
-        >
-          清空筛选
-        </Link>
+        {!calculateProfit && (
+          <button type="submit" name="calculate" value="1" className="ui-button">
+            计算毛利与毛利率
+          </button>
+        )}
+        <Link href="/events" className="ui-button">清空筛选</Link>
       </div>
     </form>
   );

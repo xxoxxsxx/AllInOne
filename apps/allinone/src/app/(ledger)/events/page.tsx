@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { EventFiltersForm } from "@/components/ledger/event-filters";
+import { EventFiltersForm, EventMonthForm } from "@/components/ledger/event-filters";
 import { EventList } from "@/components/ledger/event-list";
 import { ProfitSummary } from "@/components/ledger/profit-summary";
 import { listActiveConfigOptions } from "@/lib/ledger/config";
@@ -16,6 +16,7 @@ import {
   parseEventPageSize,
   shouldCalculateEventProfit,
 } from "@/lib/ledger/events";
+import { getCurrentShanghaiDateLocal, getMonthDateRange } from "@/lib/ledger/time";
 
 export const dynamic = "force-dynamic";
 
@@ -46,25 +47,27 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     listActiveConfigOptions("reseller"),
   ]);
 
-  const filters = parseEventFilters(params);
+  const requestedMonth = (Array.isArray(params.month) ? params.month[0] : params.month) ?? "";
+  const monthRange = getMonthDateRange(requestedMonth);
+  const filters = parseEventFilters(monthRange ? { ...params, ...monthRange } : params);
+  const { dateFrom, dateTo, ...otherFilters } = filters;
+  const rangeMonth = dateFrom.slice(0, 7);
+  const fullMonth = getMonthDateRange(rangeMonth);
+  const selectedMonth = fullMonth?.dateFrom === dateFrom && fullMonth.dateTo === dateTo ? rangeMonth : "";
+  const currentMonth = getCurrentShanghaiDateLocal().slice(0, 7);
+  const previousMonthEnd = new Date(`${currentMonth}-01T00:00:00Z`);
+  previousMonthEnd.setUTCDate(0);
+  const previousMonth = previousMonthEnd.toISOString().slice(0, 7);
   const page = parseEventPage(params);
   const pageSize = parseEventPageSize(params);
-  const calculateProfit = shouldCalculateEventProfit(params);
+  const calculateProfit = Boolean(monthRange) || shouldCalculateEventProfit(params);
   const [result, profitSummary, stats] = await Promise.all([
     listEventDetailsPage(filters, page, pageSize),
     calculateProfit ? getEventProfitSummary(filters) : Promise.resolve(null),
     getDashboardStats(),
   ]);
-  const exportQuery = toSearchString({
-    dateFrom: filters.dateFrom,
-    dateTo: filters.dateTo,
-    eventType: filters.eventType,
-    cdk: filters.cdk,
-    note: filters.note,
-    packageCode: filters.packageCode,
-    platformCode: filters.platformCode,
-    counterpartyCode: filters.counterpartyCode,
-  });
+  const exportQuery = toSearchString({ dateFrom, dateTo, ...otherFilters });
+  const monthFilterQuery = toSearchString({ pageSize: String(pageSize), ...otherFilters });
   const hasPreviousPage = result.page > 1;
   const hasNextPage = result.page < result.totalPages;
   const canExport = result.total > 0 && result.total <= eventExportLimit;
@@ -101,9 +104,18 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
         </header>
 
         <section className="ui-panel" aria-label="筛选与导出">
+          <EventMonthForm
+            key={selectedMonth || "custom"}
+            month={selectedMonth}
+            currentMonth={currentMonth}
+            previousMonth={previousMonth}
+            filterQuery={monthFilterQuery}
+            invalidMonth={Boolean(requestedMonth && !monthRange)}
+          />
           <EventFiltersForm
             key={exportQuery || "empty"}
             filters={filters}
+            calculateProfit={calculateProfit}
             hiddenFields={
               <>
                 <input type="hidden" name="pageSize" value={String(pageSize)} />
@@ -138,6 +150,8 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
             )}
           </div>
         </section>
+
+        {profitSummary && <ProfitSummary summary={profitSummary} dateFrom={dateFrom} dateTo={dateTo} />}
 
         <div className="ui-split ledger-results mt-5">
           <EventList
@@ -227,7 +241,6 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                 <div className="flex justify-between gap-3 border-t border-border pt-1.5"><dt className="text-muted">累计作废</dt><dd>{stats.voidCount}</dd></div>
               </dl>
             </section>
-            {profitSummary && <ProfitSummary summary={profitSummary} />}
           </aside>
         </div>
       </div>

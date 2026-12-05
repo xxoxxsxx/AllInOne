@@ -1,5 +1,14 @@
 const shanghaiOffset = "+08:00";
 
+export function getMonthDateRange(month: string) {
+  if (!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+
+  const dateFrom = `${month}-01`;
+  const lastDay = new Date(`${dateFrom}T00:00:00Z`);
+  lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+  return { dateFrom, dateTo: `${month}-${lastDay.getUTCDate()}` };
+}
+
 export function getCurrentShanghaiDateLocal() {
   return getCurrentShanghaiDateTimeLocal().slice(0, 10);
 }

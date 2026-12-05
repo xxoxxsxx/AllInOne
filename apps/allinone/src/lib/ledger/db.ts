@@ -9,6 +9,7 @@ import {
   LEDGER_LATEST_VERSION,
   LEDGER_MIGRATIONS,
 } from "@/lib/ledger/migrations";
+import { decimalText, decimalUnits } from "@/lib/ledger/money";
 import { LEDGER_SCHEMA_SQL } from "@/lib/ledger/schema-sql";
 
 export type LedgerQueryResult<T> = {
@@ -31,22 +32,6 @@ declare global {
   var __ledgerStatementCache: Map<string, Database.Statement> | undefined;
   var __ledgerTransactionQueue: Promise<unknown> | undefined;
   var __ledgerTransactionContext: AsyncLocalStorage<boolean> | undefined;
-}
-
-// All aggregated monetary columns have scale 2; use integer cents without floating point.
-function decimalUnits(value: string): bigint {
-  if (!/^[+-]?\d+(?:\.\d{1,2})?$/.test(value)) {
-    throw new Error("Invalid monetary decimal stored in ledger.");
-  }
-  const negative = value.startsWith("-");
-  const [whole, fraction = ""] = value.replace(/^[+-]/, "").split(".");
-  const units = BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, "0"));
-  return negative ? -units : units;
-}
-
-function decimalText(value: bigint): string {
-  const absolute = value < BigInt(0) ? -value : value;
-  return `${value < BigInt(0) ? "-" : ""}${absolute / BigInt(100)}.${String(absolute % BigInt(100)).padStart(2, "0")}`;
 }
 
 function context() {

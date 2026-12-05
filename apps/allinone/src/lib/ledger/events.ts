@@ -7,6 +7,7 @@ import {
 } from "@/lib/ledger/db";
 import type { ConfigOption } from "@/lib/ledger/config";
 import { getDefaultConfigCode, listActiveConfigOptions } from "@/lib/ledger/config";
+import { grossMarginPercent } from "@/lib/ledger/money";
 import {
   listActiveResellerPackagePriceOptions,
 } from "@/lib/ledger/pricing";
@@ -180,6 +181,7 @@ export type EventListPage = {
 };
 
 export type EventProfitSummary = {
+  gross_margin: string | null;
   gross_profit: string;
   issue_count: number;
   refund_count: number;
@@ -1489,12 +1491,12 @@ export async function listEventDetailsPage(
   };
 }
 
-export async function getEventProfitSummary(filters: EventFilters) {
+export async function getEventProfitSummary(filters: EventFilters): Promise<EventProfitSummary> {
   const { whereClause, values } = buildEventFilterWhere(filters);
   const profitWhereClause = whereClause
     ? `${whereClause} and e.event_type in ('issue_self', 'issue_reseller', 'refund', 'void')`
     : "where e.event_type in ('issue_self', 'issue_reseller', 'refund', 'void')";
-  const result = await dbQuery<Omit<EventProfitSummary, "issue_count" | "refund_count" | "void_count" | "missing_price_count" | "priced_count"> & {
+  const result = await dbQuery<Pick<EventProfitSummary, "gross_profit" | "platform_fee" | "product_cost" | "revenue" | "total_cost"> & {
     issue_count: number | string;
     refund_count: number | string;
     void_count: number | string;
@@ -1545,6 +1547,7 @@ export async function getEventProfitSummary(filters: EventFilters) {
 
   if (!row) {
     return {
+      gross_margin: null,
       gross_profit: "0",
       issue_count: 0,
       refund_count: 0,
@@ -1559,8 +1562,11 @@ export async function getEventProfitSummary(filters: EventFilters) {
   }
 
   // Decimal SQL functions return exact decimal strings, matching PG numeric aggregation.
+  const revenue = String(row.revenue ?? "0");
+  const grossProfit = String(row.gross_profit ?? "0");
   return {
-    gross_profit: String(row.gross_profit ?? "0"),
+    gross_margin: grossMarginPercent(grossProfit, revenue),
+    gross_profit: grossProfit,
     issue_count: Number(row.issue_count ?? 0),
     refund_count: Number(row.refund_count ?? 0),
     void_count: Number(row.void_count ?? 0),
@@ -1568,7 +1574,7 @@ export async function getEventProfitSummary(filters: EventFilters) {
     platform_fee: String(row.platform_fee ?? "0"),
     priced_count: Number(row.priced_count ?? 0),
     product_cost: String(row.product_cost ?? "0"),
-    revenue: String(row.revenue ?? "0"),
+    revenue,
     total_cost: String(row.total_cost ?? "0"),
   };
 }
