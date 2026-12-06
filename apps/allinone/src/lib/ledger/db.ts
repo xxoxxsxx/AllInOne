@@ -10,7 +10,7 @@ import {
   LEDGER_MIGRATIONS,
 } from "@/lib/ledger/migrations";
 import { decimalText, decimalUnits } from "@/lib/ledger/money";
-import { LEDGER_SCHEMA_SQL } from "@/lib/ledger/schema-sql";
+import { LEDGER_RECORD_REF_INDEX_SQL, LEDGER_SCHEMA_SQL } from "@/lib/ledger/schema-sql";
 
 export type LedgerQueryResult<T> = {
   rows: T[];
@@ -104,6 +104,7 @@ function runLedgerMigrations() {
 
   if (current === 0 && !hasEventsTable) {
     db.pragma(`user_version = ${LEDGER_LATEST_VERSION}`);
+    db.exec(LEDGER_RECORD_REF_INDEX_SQL);
     return;
   }
 
@@ -115,6 +116,9 @@ function runLedgerMigrations() {
     migration.up(db);
     db.pragma(`user_version = ${migration.version}`);
   }
+
+  // record_ref 列在迁移后才一定存在；放在基线 DDL 会让未迁移的存量库启动失败。
+  db.exec(LEDGER_RECORD_REF_INDEX_SQL);
 }
 
 // 供调用方在启动时调用；进程内只建一次。

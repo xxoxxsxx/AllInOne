@@ -73,6 +73,47 @@ function InputField(props: {
   );
 }
 
+function ShipmentCdkField(props: {
+  defaultValue: string;
+  mode: "create" | "update";
+  recordRef?: string | null;
+}) {
+  // 新建时默认有 CDK；编辑时若当前记录没有 CDK，则默认处于“无 CDK”状态。
+  const [noCdk, setNoCdk] = useState(!props.defaultValue && Boolean(props.recordRef));
+
+  return (
+    <div className="flex flex-col gap-2">
+      <input type="hidden" name="noCdk" value={noCdk ? "1" : "0"} />
+      {noCdk ? (
+        <div className="flex flex-col gap-2 rounded-2xl border border-dashed border-border bg-(--ui-subtle) px-4 py-3">
+          <p className="text-sm font-medium text-foreground">暂无 CDK，照常记账</p>
+          <p className="text-xs leading-6 text-muted">
+            {props.mode === "create"
+              ? "保存后自动生成台账编号（REC-…），这笔业务照常计入流水和毛利；之后拿到 CDK 可在详情里补填。"
+              : `这条记录尚未填写 CDK，台账编号 ${props.recordRef}。拿到 CDK 后可直接在下方补填。`}
+          </p>
+          {props.mode === "create" ? (
+            <button type="button" className="ui-button self-start" onClick={() => setNoCdk(false)}>
+              改为填写 CDK
+            </button>
+          ) : (
+            <InputField name="cdk" label="补填 CDK" defaultValue="" placeholder="拿到 CDK 后填在这里，留空则保持无 CDK" />
+          )}
+        </div>
+      ) : (
+        <>
+          <InputField name="cdk" label="CDK" required={props.mode === "create"} defaultValue={props.defaultValue} placeholder="输入 CDK" />
+          {props.mode === "create" ? (
+            <button type="button" className="ui-button self-start" onClick={() => setNoCdk(true)}>
+              没有CDK，照常记账
+            </button>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 function TextareaField(props: {
   defaultValue?: string;
   label: string;
@@ -366,13 +407,7 @@ export function EventEditFields(props: {
           </div>
         </>
       ) : (
-        <InputField
-          name="cdk"
-          label="CDK"
-          required
-          defaultValue={values.cdk}
-          placeholder="输入 CDK"
-        />
+        <ShipmentCdkField defaultValue={values.cdk} mode={mode} recordRef={values.recordRef} />
       )}
 
       {mode === "create" ? (

@@ -65,6 +65,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     counterpartyCode: event.counterparty_code,
     cdk: event.cdk,
     relatedCdk: event.related_cdk,
+    recordRef: event.record_ref,
     note: event.note,
     costPrice: event.cost_price,
     salePrice: event.sale_price,
@@ -97,7 +98,8 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
             label="下游对象"
             value={event.counterparty_name ?? event.counterparty_code ?? "-"}
           />
-          <DetailRow label="CDK" value={event.cdk ?? "-"} />
+          <DetailRow label="CDK" value={event.cdk ?? (event.record_ref ? "暂无（待补填）" : "-")} />
+          {event.record_ref ? <DetailRow label="台账编号" value={event.record_ref} /> : null}
           <DetailRow label="关联 CDK" value={event.related_cdk ?? "-"} />
           <DetailRow
             label="兑换时间"

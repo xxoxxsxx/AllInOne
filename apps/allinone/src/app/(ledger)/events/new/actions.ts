@@ -81,6 +81,7 @@ export async function createEventAction(formData: FormData) {
         packageCode: getString(formData, "packageCode"),
         platformCode: getString(formData, "platformCode"),
         cdk: getString(formData, "cdk"),
+        noCdk: getString(formData, "noCdk") === "1",
         note: getString(formData, "note"),
       });
     }
@@ -94,6 +95,7 @@ export async function createEventAction(formData: FormData) {
         packageCode: getString(formData, "packageCode"),
         platformCode: getString(formData, "platformCode"),
         cdk: getString(formData, "cdk"),
+        noCdk: getString(formData, "noCdk") === "1",
         note: getString(formData, "note"),
       });
     }

@@ -6,6 +6,7 @@ export type EventEditValues = {
   counterpartyCode: string;
   note: string;
   occurredAt: string;
+  recordRef: string;
   packageCode: string;
   platformCode: string;
   platformFeeAmount: string;
@@ -30,6 +31,7 @@ export function toEventEditValues(input: {
   platformFeeRatePercent?: string | null;
   redeemedAt?: string | null;
   relatedCdk?: string | null;
+  recordRef?: string | null;
   salePrice?: string | null;
   supplyPrice?: string | null;
 }): EventEditValues {
@@ -41,6 +43,7 @@ export function toEventEditValues(input: {
     cdk: input.cdk ?? "",
     costPrice: input.costPrice ?? "",
     relatedCdk: input.relatedCdk ?? "",
+    recordRef: input.recordRef ?? "",
     redeemedAt: input.redeemedAt ?? "",
     salePrice: input.salePrice ?? "",
     supplyPrice: input.supplyPrice ?? "",

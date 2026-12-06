@@ -65,11 +65,61 @@ function relaxReplaceRelatedCdk(db: Database.Database) {
   }
 }
 
+// 0009：发货类事件允许无 CDK 记账。新增 record_ref（台账编号）列，并放宽
+// events_shape_valid 对 issue_self / issue_reseller 的 cdk 非空要求；约束语义转移到
+// events_identity_valid（发货需有 CDK 或台账编号，作废/换新/退款仍需 CDK）。
+// SQLite 不能加列带约束、也不能改 CHECK，沿用 0008 的整表重建流程；
+// 旧行没有 record_ref，投迁时按原主键 id 回填，保证每行都有可识别编号且不丢失退款关联。
+function allowShipmentsWithoutCdk(db: Database.Database) {
+  const columns = db
+    .prepare("pragma table_info(events)")
+    .all() as Array<{ name: string }>;
+
+  // 守卫：已有 record_ref 列说明已是最新结构，跳过重建。
+  if (columns.some((column) => column.name === "record_ref")) {
+    return;
+  }
+
+  const eventsNewSql = LEDGER_EVENTS_TABLE_SQL.replace(
+    "create table if not exists events",
+    "create table events_new",
+  );
+  const columnList = columns.map((column) => column.name).join(", ");
+
+  db.pragma("foreign_keys = OFF");
+  db.pragma("legacy_alter_table = ON");
+  try {
+    db.transaction(() => {
+      db.exec(eventsNewSql);
+      // 旧行回填 record_ref = id：历史数据已有唯一主键，直接沿用，避免生成新编号造成断裂。
+      db.exec(
+        `insert into events_new (${columnList}, record_ref) select ${columnList}, id from events`,
+      );
+      db.exec("drop table events");
+      db.exec("alter table events_new rename to events");
+      db.exec(LEDGER_EVENTS_INDEXES_SQL);
+
+      const violations = db.pragma("foreign_key_check") as unknown[];
+      if (violations.length > 0) {
+        throw new Error("events 表重建后外键校验失败。");
+      }
+    })();
+  } finally {
+    db.pragma("legacy_alter_table = OFF");
+    db.pragma("foreign_keys = ON");
+  }
+}
+
 export const LEDGER_MIGRATIONS: LedgerMigration[] = [
   {
     version: 8,
     name: "放宽 events_shape_valid：换新允许仅作废旧 CDK（related_cdk 可空）",
     up: relaxReplaceRelatedCdk,
+  },
+  {
+    version: 9,
+    name: "发货类事件允许无 CDK 记账（新增 record_ref，放宽 cdk 非空）",
+    up: allowShipmentsWithoutCdk,
   },
 ];
 

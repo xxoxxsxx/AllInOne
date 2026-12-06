@@ -31,6 +31,8 @@ export const LEDGER_EVENTS_TABLE_SQL: string = `create table if not exists event
   platform_code text null references sales_platforms(code) on update restrict on delete restrict,
   cdk text null,
   related_cdk text null,
+  -- 台账编号：无 CDK 也能记账时自动生成，供识别与退款关联；有 CDK 后补填不会改变它。
+  record_ref text null,
   counterparty_code text null references resellers(code) on update restrict on delete restrict,
   note text null,
   created_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -61,20 +63,23 @@ export const LEDGER_EVENTS_TABLE_SQL: string = `create table if not exists event
   constraint events_related_cdk_distinct check (
     related_cdk is null or cdk is not related_cdk
   ),
+  -- 发货类事件至少要有 CDK 或台账编号之一；作废/换新/退款仍必须基于 CDK。
+  constraint events_identity_valid check (
+    (event_type in ('issue_self', 'issue_reseller') and (cdk is not null or record_ref is not null))
+    or (event_type in ('void', 'replace', 'refund') and cdk is not null)
+  ),
   constraint events_shape_valid check (
     (event_type = 'refund' and cdk is not null and related_cdk is null and package_code is not null)
     or (
       event_type = 'issue_self'
       and package_code is not null
       and platform_code is not null
-      and cdk is not null
       and related_cdk is null
       and counterparty_code is null
     )
     or (
       event_type = 'issue_reseller'
       and package_code is not null
-      and cdk is not null
       and related_cdk is null
       and counterparty_code is not null
     )
@@ -150,6 +155,15 @@ export const LEDGER_EVENTS_TABLE_SQL: string = `create table if not exists event
   )
 );`;
 
+// record_ref 唯一索引单独导出：它引用的列由 0009 迁移新增，存量库在迁移前不存在该列，
+// 所以不能放进基线 DDL 或 LEDGER_EVENTS_INDEXES_SQL（ensureLedgerSchema 会在迁移前跑到）。
+// 由 runLedgerMigrations 在迁移完成后统一创建（if not exists，新旧库都幂等）。
+export const LEDGER_RECORD_REF_INDEX_SQL: string = `
+create unique index if not exists events_record_ref_idx
+  on events (record_ref)
+  where record_ref is not null;
+`;
+
 // events 的全部索引：ensureLedgerSchema 和整表重建迁移共用；重建 drop 表时索引随表删除，需重建。
 export const LEDGER_EVENTS_INDEXES_SQL: string = `
 -- 0002：CDK 去重唯一约束（部分索引）。
@@ -175,6 +189,7 @@ create index if not exists events_platform_code_idx
 create index if not exists events_cdk_idx
   on events (cdk);
 
+
 create index if not exists events_related_cdk_idx
   on events (related_cdk);
 
@@ -186,8 +201,7 @@ create index if not exists events_source_event_idx
   where source_event_id is not null;
 `;
 
-export const LEDGER_SCHEMA_SQL: string = `
-create table if not exists packages (
+export const LEDGER_SCHEMA_SQL: string = `create table if not exists packages (
   code text primary key not null,
   name text not null,
   is_active integer not null default 1 check (is_active in (0, 1)),

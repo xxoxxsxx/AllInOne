@@ -200,9 +200,10 @@ function getCreateSummary(form: HTMLFormElement, kind: EventType) {
       },
     );
   } else {
+    const cdk = getInputValue(form, "cdk");
     items.push({
       label: "当前 CDK",
-      value: formatValue(getInputValue(form, "cdk")),
+      value: cdk || (getInputValue(form, "noCdk") === "1" ? "暂无 — 保存后生成台账编号" : "-"),
     });
   }
 
@@ -286,7 +287,6 @@ function getUpdateSummary(
     ...(kind === "replace" ? [{ label: "新 CDK", name: "relatedCdk" as const }] : []),
     { label: "备注", name: "note" },
   ];
-
   const items = fields
     .filter((field) => {
       const currentValue = normalizeForCompare(field, toTrimmedString(initialValues[field.name]));
@@ -299,7 +299,7 @@ function getUpdateSummary(
 
       return {
         label: field.label,
-        value: `${formatValue(field.format ? formatShanghaiDateTime(currentValue) : currentValue)} -> ${formatValue(field.textValue ?? (field.format ? formatShanghaiDateTime(nextValue) : nextValue))}`,
+        value: `${formatValue(field.format ? formatShanghaiDateTime(currentValue) : currentValue)} -> ${formatValue(field.textValue ?? (field.format ? formatShanghaiDateTime(nextValue) : nextValue))}`
       };
     });
 

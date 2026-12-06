@@ -19,6 +19,7 @@ type EventListItem = {
   platform_code: string | null;
   platform_name: string | null;
   related_cdk: string | null;
+  record_ref: string | null;
   updated_at: string | null;
 };
 
@@ -99,7 +100,9 @@ export function EventList({
                   <div className="mt-3 grid gap-x-4 gap-y-1 text-sm tabular-nums text-muted sm:grid-cols-2">
                     <p>事件时间：{formatShanghaiDateTime(item.occurred_at)}</p>
                     <p>创建时间：{formatShanghaiDateTime(item.created_at)}</p>
-                    <p className="break-all">CDK：{item.cdk ?? "-"}</p>
+                    <p className="break-all">
+                      {item.cdk ? `CDK：${item.cdk}` : item.record_ref ? `无 CDK · 台账编号：${item.record_ref}` : "CDK：-"}
+                    </p>
                     <p className="break-all">关联 CDK：{item.related_cdk ?? "-"}</p>
                   </div>
 
@@ -110,8 +113,8 @@ export function EventList({
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2 [--control-height:var(--ui-compact-height)] [--control-padding:4px_10px]">
                   {item.event_type === "issue_self" || item.event_type === "issue_reseller" ? (
-                    <VoidShipmentButton event={item} />
-                  ) : null}
+                    item.cdk ? <VoidShipmentButton event={item} /> : <span className="text-xs text-muted">无 CDK · 不可作废</span>
+                    ) : null}
                   {previewHref && <Link className="ui-button" href={previewHref(item.id)}>快速查看</Link>}
                   <Link href={`/events/${item.id}`} className="ui-button">
                     查看详情

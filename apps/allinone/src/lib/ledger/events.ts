@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 
 import {
   dbQuery,
@@ -59,6 +59,7 @@ type EventUpdateInput = {
   counterpartyCode: string;
   costPrice: string;
   id: string;
+  noCdk?: boolean;
   note: string;
   occurredAt: string;
   packageCode: string;
@@ -79,6 +80,7 @@ type CreatePriceOverrides = Partial<Pick<EventUpdateInput,
 
 type IssueSelfInput = BaseEventInput & CreatePriceOverrides & {
   cdk: string;
+  noCdk?: boolean;
   packageCode: string;
   platformCode: string;
 };
@@ -86,6 +88,7 @@ type IssueSelfInput = BaseEventInput & CreatePriceOverrides & {
 type IssueResellerInput = BaseEventInput & CreatePriceOverrides & {
   cdk: string;
   counterpartyCode: string;
+  noCdk?: boolean;
   packageCode: string;
   platformCode?: string;
 };
@@ -126,6 +129,7 @@ type MutableEventRecord = {
   platform_fee_fixed_amount: string | null;
   platform_fee_rate_percent: string | null;
   redeemed_at: string | null;
+  record_ref: string | null;
   related_cdk: string | null;
   sale_price: string | null;
   supply_price: string | null;
@@ -141,6 +145,7 @@ type EditableEventRecord = Omit<
   | "platform_fee_rate_percent"
   | "sale_price"
   | "supply_price"
+  | "record_ref"
   | "id"
 >;
 
@@ -272,6 +277,41 @@ function assertCdk(input: string, label: string) {
   }
 
   return value;
+}
+
+// 台账编号：无 CDK 记账时生成，形如 REC-YYYYMM-XXXXXX（base32，易读易口述）。
+// 生成后存入 record_ref，作为这条业务记录的稳定标识；之后补填 CDK 不会改变它。
+export function generateRecordRef(now = new Date()) {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(6);
+  webcrypto.getRandomValues(bytes);
+  const suffix = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+  const ym = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+  }).format(now).replace("-", "");
+  return `REC-${ym}-${suffix}`;
+}
+
+function isShipmentType(eventType: EventType) {
+  return eventType === "issue_self" || eventType === "issue_reseller";
+}
+
+// 发货类事件的 CDK：留空表示暂时无 CDK（需已有台账编号兑底）；已有 CDK 的记录不允许再清空，
+// 以免作废/换新链路失去依赖。
+function shipmentCdk(input: EventUpdateInput, current: MutableEventRecord) {
+  const value = normalizeCdk(input.cdk);
+
+  if (value) return value;
+  if (current.cdk) {
+    throw new Error("已有 CDK 的记录不能清空 CDK。");
+  }
+  if (!current.record_ref) {
+    throw new Error("该记录没有台账编号，CDK 不能为空。");
+  }
+
+  return null;
 }
 
 function toEventPayload(input: BaseEventInput) {
@@ -734,6 +774,7 @@ async function getMutableEvent(id: string, query: QueryFn = dbQuery) {
         cdk,
         cost_price,
         related_cdk,
+        record_ref,
         counterparty_code,
         platform_fee_amount,
         platform_fee_fixed_amount,
@@ -828,7 +869,7 @@ function buildUpdatedEvent(
       redeemed_at: redeemedAt ?? occurredAt,
       package_code: assertCode(input.packageCode, "套餐类型"),
       platform_code: assertCode(input.platformCode, "售卖平台"),
-      cdk: assertCdk(input.cdk, "CDK"),
+      cdk: shipmentCdk(input, current),
       related_cdk: null,
       counterparty_code: null,
       note,
@@ -841,7 +882,7 @@ function buildUpdatedEvent(
       redeemed_at: redeemedAt ?? occurredAt,
       package_code: assertCode(input.packageCode, "套餐类型"),
       platform_code: normalizeOptionalCode(input.platformCode),
-      cdk: assertCdk(input.cdk, "CDK"),
+      cdk: shipmentCdk(input, current),
       related_cdk: null,
       counterparty_code: assertCode(input.counterpartyCode, "下游对象"),
       note,
@@ -922,7 +963,12 @@ async function assertEventUpdateState(
   query: QueryFn,
 ) {
   if (current.event_type === "issue_self" || current.event_type === "issue_reseller") {
-    const state = await getEventState(next.cdk ?? "", query, current.id);
+    // 无 CDK 的发货记录没有可冲突的免换码，只有填了 CDK 才需校验重复。
+    if (!next.cdk) {
+      return;
+    }
+
+    const state = await getEventState(next.cdk, query, current.id);
 
     if (state.is_active) {
       throw new Error("该 CDK 已存在有效成功记录，不能保存为当前事件。");
@@ -1041,7 +1087,8 @@ function buildEventFilterWhere(filters: EventFilters) {
 
   if (filters.cdk) {
     values.push(filters.cdk);
-    conditions.push(`(e.cdk = $${values.length} or e.related_cdk = $${values.length})`);
+    // 无 CDK 的记录用台账编号识别，同样可在这里搜到。
+    conditions.push(`(e.cdk = $${values.length} or e.related_cdk = $${values.length} or e.record_ref = $${values.length})`);
   }
 
   if (filters.note) {
@@ -1079,7 +1126,7 @@ export function getEventKindOptions() {
 
 export async function createIssueSelf(input: IssueSelfInput) {
   const payload = toEventPayload(input);
-  const cdk = assertCdk(input.cdk, "CDK");
+  const cdk = input.noCdk ? null : assertCdk(input.cdk, "CDK");
   const packageCode = assertCode(input.packageCode, "套餐类型");
   const platformCode = assertCode(input.platformCode, "售卖平台");
 
@@ -1090,10 +1137,12 @@ export async function createIssueSelf(input: IssueSelfInput) {
 
   try {
     await withTransaction(async (query) => {
-      const state = await getEventState(cdk, query);
+      if (cdk) {
+        const state = await getEventState(cdk, query);
 
-      if (state.is_active) {
-        throw new Error("该 CDK 已存在有效成功记录，不能重复登记。");
+        if (state.is_active) {
+          throw new Error("该 CDK 已存在有效成功记录，不能重复登记。");
+        }
       }
 
       const priceSnapshot = applyCreatePriceOverrides("issue_self", await getPriceSnapshot(query, {
@@ -1112,6 +1161,7 @@ export async function createIssueSelf(input: IssueSelfInput) {
             package_code,
             platform_code,
             cdk,
+            record_ref,
             cost_price,
             sale_price,
             platform_fee_rate_percent,
@@ -1119,7 +1169,7 @@ export async function createIssueSelf(input: IssueSelfInput) {
             platform_fee_amount,
             note
           )
-          values (?, 'issue_self', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          values (?, 'issue_self', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           randomUUID(),
@@ -1128,6 +1178,7 @@ export async function createIssueSelf(input: IssueSelfInput) {
           packageCode,
           platformCode,
           cdk,
+          cdk ? null : generateRecordRef(),
           priceSnapshot.cost_price,
           priceSnapshot.sale_price,
           priceSnapshot.platform_fee_rate_percent,
@@ -1144,7 +1195,7 @@ export async function createIssueSelf(input: IssueSelfInput) {
 
 export async function createIssueReseller(input: IssueResellerInput) {
   const payload = toEventPayload(input);
-  const cdk = assertCdk(input.cdk, "CDK");
+  const cdk = input.noCdk ? null : assertCdk(input.cdk, "CDK");
   const packageCode = assertCode(input.packageCode, "套餐类型");
   const platformCode = normalizeCode(input.platformCode ?? "") || null;
   const counterpartyCode = assertCode(input.counterpartyCode, "下游对象");
@@ -1161,10 +1212,12 @@ export async function createIssueReseller(input: IssueResellerInput) {
 
   try {
     await withTransaction(async (query) => {
-      const state = await getEventState(cdk, query);
+      if (cdk) {
+        const state = await getEventState(cdk, query);
 
-      if (state.is_active) {
-        throw new Error("该 CDK 已存在有效成功记录，不能重复登记。");
+        if (state.is_active) {
+          throw new Error("该 CDK 已存在有效成功记录，不能重复登记。");
+        }
       }
 
       const priceSnapshot = applyCreatePriceOverrides("issue_reseller", await getPriceSnapshot(query, {
@@ -1184,6 +1237,7 @@ export async function createIssueReseller(input: IssueResellerInput) {
             package_code,
             platform_code,
             cdk,
+            record_ref,
             counterparty_code,
             cost_price,
             supply_price,
@@ -1192,7 +1246,7 @@ export async function createIssueReseller(input: IssueResellerInput) {
             platform_fee_amount,
             note
           )
-          values (?, 'issue_reseller', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          values (?, 'issue_reseller', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           randomUUID(),
@@ -1201,6 +1255,7 @@ export async function createIssueReseller(input: IssueResellerInput) {
           packageCode,
           platformCode,
           cdk,
+          cdk ? null : generateRecordRef(),
           counterpartyCode,
           priceSnapshot.cost_price,
           priceSnapshot.supply_price,
@@ -1356,6 +1411,7 @@ export async function listRecentEvents(
         e.cdk,
         e.cost_price,
         e.related_cdk,
+        e.record_ref,
         e.counterparty_code,
         e.platform_fee_amount,
         e.platform_fee_fixed_amount,
@@ -1399,6 +1455,7 @@ export async function listEventDetails(filters: EventFilters) {
         e.cdk,
         e.cost_price,
         e.related_cdk,
+        e.record_ref,
         e.counterparty_code,
         e.platform_fee_amount,
         e.platform_fee_fixed_amount,
@@ -1460,6 +1517,7 @@ export async function listEventDetailsPage(
         e.cdk,
         e.cost_price,
         e.related_cdk,
+        e.record_ref,
         e.counterparty_code,
         e.platform_fee_amount,
         e.platform_fee_fixed_amount,
@@ -1598,6 +1656,7 @@ export async function getEventDetail(id: string) {
         e.cdk,
         e.cost_price,
         e.related_cdk,
+        e.record_ref,
         e.counterparty_code,
         e.platform_fee_amount,
         e.platform_fee_fixed_amount,
@@ -2010,6 +2069,7 @@ export function toEventCsv(rows: EventListItem[]) {
     "套餐类型",
     "售卖平台",
     "CDK",
+    "台账编号",
     "关联 CDK",
     "下游对象",
     "成本价",
@@ -2036,6 +2096,7 @@ export function toEventCsv(rows: EventListItem[]) {
       row.package_name ?? row.package_code ?? "",
       row.platform_name ?? row.platform_code ?? "",
       row.cdk ?? "",
+      row.record_ref ?? "",
       row.related_cdk ?? "",
       row.counterparty_name ?? row.counterparty_code ?? "",
       row.cost_price ?? "",

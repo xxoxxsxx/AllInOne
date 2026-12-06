@@ -64,6 +64,7 @@ export type EventRecord = {
   platform_code: string | null;
   cdk: string | null;
   related_cdk: string | null;
+  record_ref: string | null;
   counterparty_code: string | null;
   note: string | null;
   platform_fee_amount: string | null;

@@ -226,7 +226,8 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
               <h2>事件详情</h2>
               <dl className="grid gap-1.5 text-sm">
                 <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">套餐</dt><dd className="min-w-0">{preview.package_name || preview.package_code || "未指定套餐"}</dd></div>
-                <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">CDK</dt><dd className="min-w-0 break-all">{preview.cdk || "—"}</dd></div>
+                <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">CDK</dt><dd className="min-w-0 break-all">{preview.cdk || (preview.record_ref ? "暂无（待补填）" : "—")}</dd></div>
+                {preview.record_ref && <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">台账编号</dt><dd className="min-w-0 break-all">{preview.record_ref}</dd></div>}
                 <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">关联 CDK</dt><dd className="min-w-0 break-all">{preview.related_cdk || "—"}</dd></div>
                 {preview.note && <div className="flex gap-3"><dt className="w-16 shrink-0 text-muted">备注</dt><dd className="min-w-0">{preview.note}</dd></div>}
               </dl>
