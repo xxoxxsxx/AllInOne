@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { eventTypeLabels, type EventType } from "@/lib/ledger/schema";
 
@@ -250,9 +250,30 @@ export function EventConfirmForm({
   mode,
 }: EventConfirmFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
   const skipConfirmRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<SummaryItem[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    // onSubmit already runs before this effect, so the element that triggered the dialog is still focused.
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) return;
+    // On first render nothing has been opened yet; only restore after a real close.
+    const previous = lastFocusedRef.current;
+    if (previous && previous.isConnected) previous.focus();
+  }, [open]);
 
   return (
     <>
@@ -281,38 +302,44 @@ export function EventConfirmForm({
       </form>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-950/45 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:items-center sm:p-4">
-          <div className="flex max-h-[calc(100dvh-1.5rem-env(safe-area-inset-bottom))] w-full max-w-xl flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-[0_24px_80px_rgba(15,23,42,0.22)] sm:max-h-[calc(100dvh-2rem)]">
-            <div className="shrink-0 px-5 pt-5 sm:px-7 sm:pt-7">
-              <p className="text-sm uppercase tracking-[0.24em] text-accent">
-                {mode === "create" ? "Confirm Create" : "Confirm Update"}
-              </p>
-              <h3 className="mt-2 text-2xl font-semibold tracking-tight">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#171d17]/45 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+          role="presentation"
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
+            aria-labelledby="event-confirm-title"
+            aria-describedby="event-confirm-description"
+            className="flex h-[min(44rem,calc(100dvh-1rem-env(safe-area-inset-bottom)))] w-full max-w-[46rem] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_24px_80px_rgba(15,23,42,0.22)] outline-none sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-[28px]"
+          >
+            <div className="shrink-0 px-5 pt-5 sm:px-7 sm:pt-6">
+              <h3 id="event-confirm-title" className="text-2xl font-semibold tracking-tight">
                 {mode === "create" ? "确认提交事件" : "确认保存修改"}
               </h3>
-              <p className="mt-3 text-sm leading-7 text-muted">
+              <p id="event-confirm-description" className="mt-2 text-sm leading-6 text-muted">
                 {mode === "create"
                   ? "请再次确认本次录入内容，尤其是当前 CDK。"
                   : "请再次确认本次修改内容，高风险字段请重点核对。"}
               </p>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
-              <div className="space-y-3">
-                {items.map((item) => (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-7">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                {items.map((item, index) => (
                   <div
-                    key={`${item.label}-${item.value}`}
-                    className="rounded-2xl border border-border bg-white/85 p-4"
+                    key={`${item.label}-${item.value}-${index}`}
+                    className="min-w-0 border-b border-border pb-3"
                   >
-                    <p className="text-xs uppercase tracking-[0.2em] text-accent">
-                      {item.label}
-                    </p>
-                    <p className="mt-2 break-words text-sm leading-7 text-foreground">
+                    <dt className="text-xs font-medium text-muted">{item.label}</dt>
+                    <dd className="mt-1 break-words text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
                       {item.value}
-                    </p>
+                    </dd>
                   </div>
                 ))}
-              </div>
+              </dl>
             </div>
 
             <div className="shrink-0 border-t border-border bg-surface px-5 py-4 sm:px-7">
@@ -320,7 +347,7 @@ export function EventConfirmForm({
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="inline-flex h-11 items-center justify-center rounded-2xl border border-border px-5 text-sm text-foreground transition hover:border-accent hover:text-accent"
+                  className="ui-button"
                 >
                   返回检查
                 </button>
@@ -331,7 +358,7 @@ export function EventConfirmForm({
                     setOpen(false);
                     formRef.current?.requestSubmit();
                   }}
-                  className="inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-5 text-sm font-medium text-white transition hover:opacity-90"
+                  className="ui-button ui-primary"
                 >
                   {mode === "create" ? "确认录入" : "确认保存"}
                 </button>
