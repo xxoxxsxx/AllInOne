@@ -111,7 +111,7 @@ export default async function EventNewPage({
             </p>
           </div>
 
-          <EventConfirmForm action={createEventAction} kind={kind} mode="create">
+          <EventConfirmForm action={createEventAction} kind={kind} mode="create" packages={options.packages} platforms={options.platforms} resellerPackagePrices={options.resellerPackagePrices}>
             <div className="mt-6 space-y-6">
               <input type="hidden" name="kind" value={kind} />
 

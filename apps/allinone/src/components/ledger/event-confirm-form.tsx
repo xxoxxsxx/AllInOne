@@ -3,19 +3,89 @@
 import { useEffect, useRef, useState } from "react";
 
 import { eventTypeLabels, type EventType } from "@/lib/ledger/schema";
+import { formatShanghaiDateTime, toShanghaiIsoString } from "@/lib/ledger/time";
+
+type PriceOption = {
+  code: string;
+  cost_price?: string | null;
+  fee_fixed_amount?: string | null;
+  fee_rate_percent?: string | null;
+  sale_price?: string | null;
+};
 
 type EventConfirmFormProps = {
   action: (formData: FormData) => void | Promise<void>;
   children: React.ReactNode;
+  packages?: PriceOption[];
+  platforms?: PriceOption[];
+  resellerPackagePrices?: Array<{ package_code: string; reseller_code: string; supply_price: string }>;
   initialValues?: Record<string, string>;
   kind: EventType;
   mode: "create" | "update";
 };
 
 type SummaryItem = {
+  emphasis?: boolean;
   label: string;
   value: string;
 };
+
+// Mirrors applyCreatePriceOverrides on the server: blank fields fall back to the configured price,
+// and the platform fee is recomputed from the effective base price unless entered manually.
+function toCents(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2));
+}
+
+function formatMoney(cents: number) {
+  return `${Math.trunc(cents / 100)}.${String(Math.abs(cents % 100)).padStart(2, "0")}`;
+}
+
+function resolveEffectivePrices(
+  form: HTMLFormElement,
+  kind: EventType,
+  mode: "create" | "update",
+  props: Pick<EventConfirmFormProps, "packages" | "platforms" | "resellerPackagePrices">,
+  initialValues: Record<string, string>,
+) {
+  if (kind !== "issue_self" && kind !== "issue_reseller") return [];
+
+  const isSelf = kind === "issue_self";
+  const baseName = isSelf ? "salePrice" : "supplyPrice";
+  const baseLabel = isSelf ? "售卖价" : "供货价";
+  const read = (name: string) => getInputValue(form, name);
+  const packageOption = props.packages?.find((item) => item.code === read("packageCode"));
+  const platformOption = props.platforms?.find((item) => item.code === read("platformCode"));
+  const resellerPrice = props.resellerPackagePrices?.find(
+    (item) => item.package_code === read("packageCode") && item.reseller_code === read("counterpartyCode"),
+  );
+
+  // Update mode starts from the stored snapshot; create mode starts from the configured defaults.
+  const fallback = (name: string, configured: string | null | undefined) =>
+    mode === "update" ? initialValues[name] || "" : configured || "";
+  const costPrice = read("costPrice") || fallback("costPrice", packageOption?.cost_price);
+  const basePrice = read(baseName) || fallback(baseName, isSelf ? packageOption?.sale_price : resellerPrice?.supply_price);
+  const rate = read("platformFeeRatePercent") || fallback("platformFeeRatePercent", platformOption?.fee_rate_percent);
+  const fixed = read("platformFeeFixedAmount") || fallback("platformFeeFixedAmount", platformOption?.fee_fixed_amount);
+  const manualFee = read("platformFeeAmount");
+  const fee = manualFee
+    || fallback("platformFeeAmount", null)
+    || (basePrice && rate && fixed ? formatMoney(Math.round((toCents(basePrice) * Number(rate)) / 100) + toCents(fixed)) : "");
+
+  const money = (value: string) => value ? `${value} 元` : "未配置";
+  const gross = costPrice && basePrice && fee ? toCents(basePrice) - toCents(costPrice) - toCents(fee) : null;
+
+  return [
+    { label: "成本价", value: money(costPrice), emphasis: true },
+    { label: baseLabel, value: money(basePrice), emphasis: true },
+    { label: "平台手续费", value: money(fee) },
+    {
+      label: "预计毛利",
+      value: gross === null ? "价格不完整，无法计算" : `${formatMoney(gross)} 元`,
+      emphasis: true,
+    },
+  ];
+}
 
 function getInputValue(form: HTMLFormElement, name: string) {
   const element = form.elements.namedItem(name);
@@ -46,11 +116,27 @@ function formatValue(value: string) {
 }
 
 function formatCreateTime(value: string) {
-  return value || "提交时自动记录";
+  return value ? formatShanghaiDateTime(new Date(value).toISOString()) : "提交时自动记录";
 }
 
 function toTrimmedString(value: unknown) {
   return typeof value === "string" ? value.trim() : String(value ?? "").trim();
+}
+
+// Stored values are ISO instants while the form uses datetime-local text; compare both as the
+// same instant so an untouched field is not reported as a change.
+function normalizeForCompare(field: { format?: (value: string) => string }, value: string) {
+  return field.format ? field.format(value) : value;
+}
+
+function formatDateTimeValue(value: string) {
+  if (!value) return "";
+  try {
+    return toShanghaiIsoString(value);
+  } catch {
+    // Already an ISO instant (stored snapshot) or an unparseable value; keep it as is.
+    return value;
+  }
 }
 
 function getCreateSummary(form: HTMLFormElement, kind: EventType) {
@@ -121,14 +207,11 @@ function getCreateSummary(form: HTMLFormElement, kind: EventType) {
   }
 
   if (kind === "issue_self" || kind === "issue_reseller") {
-    const priceFields = [
-      { label: "成本价", name: "costPrice" },
-      kind === "issue_self" ? { label: "售卖价", name: "salePrice" } : { label: "供货价", name: "supplyPrice" },
+    for (const field of [
       { label: "手续费比例（%）", name: "platformFeeRatePercent" },
       { label: "固定手续费", name: "platformFeeFixedAmount" },
-      { label: "平台手续费", name: "platformFeeAmount" },
-    ];
-    for (const field of priceFields) {
+      { label: "平台手续费（手动）", name: "platformFeeAmount" },
+    ]) {
       const value = getInputValue(form, field.name);
       if (value) items.push({ label: field.label, value });
     }
@@ -178,10 +261,11 @@ function getUpdateSummary(
     label: string;
     name: keyof typeof nextValues;
     textValue?: string;
+    format?: (value: string) => string;
   }> = [
-    { label: "日期时间", name: "occurredAt" },
+    { label: "日期时间", name: "occurredAt", format: formatDateTimeValue },
     ...(kind === "issue_self" || kind === "issue_reseller"
-      ? [{ label: "兑换时间", name: "redeemedAt" as const }]
+      ? [{ label: "兑换时间", name: "redeemedAt" as const, format: formatDateTimeValue }]
       : []),
     ...(kind === "issue_self" || kind === "issue_reseller" || kind === "replace"
       ? [{ label: "套餐类型", name: "packageCode" as const, textValue: nextLabels.packageCode }]
@@ -201,32 +285,21 @@ function getUpdateSummary(
     { label: kind === "replace" ? "旧 CDK" : "CDK", name: "cdk" },
     ...(kind === "replace" ? [{ label: "新 CDK", name: "relatedCdk" as const }] : []),
     { label: "备注", name: "note" },
-    ...(kind === "issue_self" || kind === "issue_reseller"
-      ? [
-          { label: "成本价", name: "costPrice" as const },
-          ...(kind === "issue_self"
-            ? [{ label: "售卖价", name: "salePrice" as const }]
-            : [{ label: "供货价", name: "supplyPrice" as const }]),
-          { label: "手续费比例", name: "platformFeeRatePercent" as const },
-          { label: "固定手续费", name: "platformFeeFixedAmount" as const },
-          { label: "平台手续费", name: "platformFeeAmount" as const },
-        ]
-      : []),
   ];
 
   const items = fields
     .filter((field) => {
-      const currentValue = toTrimmedString(initialValues[field.name]);
-      const nextValue = toTrimmedString(nextValues[field.name]);
+      const currentValue = normalizeForCompare(field, toTrimmedString(initialValues[field.name]));
+      const nextValue = normalizeForCompare(field, toTrimmedString(nextValues[field.name]));
       return currentValue !== nextValue;
     })
     .map((field) => {
-      const currentValue = toTrimmedString(initialValues[field.name]);
-      const nextValue = toTrimmedString(nextValues[field.name]);
+      const currentValue = normalizeForCompare(field, toTrimmedString(initialValues[field.name]));
+      const nextValue = normalizeForCompare(field, toTrimmedString(nextValues[field.name]));
 
       return {
         label: field.label,
-        value: `${formatValue(currentValue)} -> ${formatValue(field.textValue ?? nextValue)}`,
+        value: `${formatValue(field.format ? formatShanghaiDateTime(currentValue) : currentValue)} -> ${formatValue(field.textValue ?? (field.format ? formatShanghaiDateTime(nextValue) : nextValue))}`,
       };
     });
 
@@ -245,6 +318,9 @@ function getUpdateSummary(
 export function EventConfirmForm({
   action,
   children,
+  packages,
+  platforms,
+  resellerPackagePrices,
   initialValues,
   kind,
   mode,
@@ -289,10 +365,15 @@ export function EventConfirmForm({
           event.preventDefault();
 
           const form = event.currentTarget;
-          const nextItems =
+          const baseItems =
             mode === "create"
               ? getCreateSummary(form, kind)
               : getUpdateSummary(form, kind, initialValues ?? {});
+          // Prices always show their effective values, placed right after the CDK so they are easy to verify.
+          const priceItems = resolveEffectivePrices(form, kind, mode, { packages, platforms, resellerPackagePrices }, initialValues ?? {});
+          const cdkIndex = baseItems.findIndex((item) => item.label === "当前 CDK" || item.label === "旧 CDK");
+          const insertAt = cdkIndex >= 0 ? cdkIndex + 1 : baseItems.length;
+          const nextItems = [...baseItems.slice(0, insertAt), ...priceItems, ...baseItems.slice(insertAt)];
 
           setItems(nextItems);
           setOpen(true);
@@ -331,10 +412,10 @@ export function EventConfirmForm({
                 {items.map((item, index) => (
                   <div
                     key={`${item.label}-${item.value}-${index}`}
-                    className="min-w-0 border-b border-border pb-3"
+                    className={`min-w-0 border-b border-border pb-3 ${item.emphasis ? "rounded-lg bg-(--ui-selection) px-3 pt-2 pb-3 border-b-0 font-semibold" : ""}`}
                   >
-                    <dt className="text-xs font-medium text-muted">{item.label}</dt>
-                    <dd className="mt-1 break-words text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
+                    <dt className={`text-xs font-medium ${item.emphasis ? "text-foreground" : "text-muted"}`}>{item.label}</dt>
+                    <dd className={`mt-1 break-words leading-6 [overflow-wrap:anywhere] ${item.emphasis ? "text-base text-foreground" : "text-sm text-foreground"}`}>
                       {item.value}
                     </dd>
                   </div>

@@ -184,6 +184,9 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
               kind={event.event_type}
               mode="update"
               initialValues={initialValues}
+              packages={options.packages}
+              platforms={options.platforms}
+              resellerPackagePrices={options.resellerPackagePrices}
             >
               <div className="mt-6 flex flex-col gap-5">
                 <input type="hidden" name="id" value={event.id} />
