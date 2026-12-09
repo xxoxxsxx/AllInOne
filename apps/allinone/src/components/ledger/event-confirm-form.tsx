@@ -68,9 +68,14 @@ function resolveEffectivePrices(
   const rate = read("platformFeeRatePercent") || fallback("platformFeeRatePercent", platformOption?.fee_rate_percent);
   const fixed = read("platformFeeFixedAmount") || fallback("platformFeeFixedAmount", platformOption?.fee_fixed_amount);
   const manualFee = read("platformFeeAmount");
-  const fee = manualFee
-    || fallback("platformFeeAmount", null)
-    || (basePrice && rate && fixed ? formatMoney(Math.round((toCents(basePrice) * Number(rate)) / 100) + toCents(fixed)) : "");
+  const computedFee = basePrice && rate && fixed
+    ? formatMoney(Math.round((toCents(basePrice) * Number(rate)) / 100) + toCents(fixed))
+    : "";
+  const storedFee = fallback("platformFeeAmount", null);
+  // Downstream events may omit the sales platform. The server then stores no platform fee and the
+  // ledger counts it as 0, so the preview must too instead of reporting an incomplete price.
+  const noPlatformFee = !isSelf && !platformOption && !rate && !fixed ? "0.00" : "";
+  const fee = manualFee || storedFee || computedFee || noPlatformFee;
 
   const money = (value: string) => value ? `${value} 元` : "未配置";
   const gross = costPrice && basePrice && fee ? toCents(basePrice) - toCents(costPrice) - toCents(fee) : null;
