@@ -94,6 +94,9 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
             </p>
           </div>
           <div className="ui-actions">
+            <Link href="/events/recharge" className="ui-button">
+              兑换时间与提醒
+            </Link>
             <Link href="/events/new" className="ui-button ui-primary">
               新增事件
             </Link>
