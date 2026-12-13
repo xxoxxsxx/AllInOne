@@ -1,6 +1,6 @@
 // 在 apps/allinone 运行 pnpm build 后执行 node scripts/check-standalone.mjs。
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
 const root = ".next/standalone";
@@ -11,6 +11,15 @@ for (const file of configs) {
   assert.ok(readFileSync(`${root}/config/${file}`).equals(readFileSync(`config/${file}`)), `配置不一致: ${file}`);
 }
 
+// 指向依赖目录的内部链接也会破坏 JS 加载。逐个对照编译产物，覆盖未触发的动态导入。
+for (const entry of readdirSync('.next/server/chunks', { recursive: true, withFileTypes: true })) {
+  if (!entry.name.endsWith('.js')) continue;
+  const src = path.join(entry.parentPath, entry.name);
+  const dest = path.join(root, src);
+  assert.ok(entry.isFile() && lstatSync(dest).isFile(), `服务端 chunk 必须是普通文件: ${dest}`);
+  assert.ok(readFileSync(src).equals(readFileSync(dest)), `服务端 chunk 与编译结果不一致: ${dest}`);
+}
+
 // 同时检查 Docker 单独复制的静态目录。编译后的 attachments 路由必须保留。
 for (const dir of [root, ".next/static", "public"]) {
   const base = realpathSync(dir) + path.sep;
@@ -18,6 +27,7 @@ for (const dir of [root, ".next/static", "public"]) {
     const file = path.join(entry.parentPath, entry.name);
     const relative = path.relative(dir, file).split(path.sep).join("/");
     if (entry.isSymbolicLink()) {
+      assert.ok(!relative.startsWith('.next/server/'), `服务端产物出现错误链接: ${file}`);
       assert.ok(realpathSync(file).startsWith(base), `符号链接越界: ${file}`);
     }
     assert.doesNotMatch(entry.name, /^(?:\.env.*|\.npmrc|\.git|.*\.(?:db|sqlite3?)(?:-.*)?|.*\.(?:pem|key|p12|pfx|sql|bak))$/i, file);

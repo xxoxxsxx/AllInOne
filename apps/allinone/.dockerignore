@@ -12,6 +12,7 @@
 !config/tools.json
 !config/categories.json
 !scripts/check-standalone.mjs
+!scripts/smoke-standalone.mjs
 
 # 静态目录也可能包含本地文件。保留 src/app 下的 attachments 路由。
 **/data/**

@@ -58,3 +58,5 @@ jobs:
         run: DATA_DIR="$(mktemp -d)" DISABLE_SCHEDULER=1 pnpm build
       - name: 检查 standalone 产物
         run: node scripts/check-standalone.mjs
+      - name: 启用调度器启动生产服务
+        run: node scripts/smoke-standalone.mjs

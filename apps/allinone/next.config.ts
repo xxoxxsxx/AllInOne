@@ -28,12 +28,34 @@ const nextConfig: NextConfig = {
       // Next 16 的 instrumentation 追踪清单不经过路由排除规则。
       // 调度器只需要已编译的 chunks 和依赖，数据库及附件由运行时提供。
       const manifest = path.join(distDir, "server/instrumentation.js.nft.json");
-      const trace = JSON.parse(await readFile(manifest, "utf8"));
-      trace.files = trace.files.filter((file: string) => {
+      const trace: {
+        files: string[];
+        fileHashes?: string[];
+        symlinks?: [number, string, number?][];
+      } = JSON.parse(await readFile(manifest, "utf8"));
+      // Next 16 的 NFT 清单用 files 的下标关联哈希和符号链接。过滤后必须一起重排，
+      // 否则 pnpm 的依赖链接可能被错误地写到某个 JS chunk 的位置。
+      const { files, fileHashes, symlinks } = trace;
+      if (fileHashes && fileHashes.length !== files.length) throw new Error("instrumentation 依赖哈希数量不符");
+      const retained: number[] = [];
+      const newIndex = new Map<number, number>();
+      files.forEach((file, index) => {
         const absolute = path.resolve(path.dirname(manifest), file);
-        return absolute.startsWith(distDir + path.sep) ||
-          absolute.startsWith(path.join(projectDir, "node_modules") + path.sep);
+        if (absolute.startsWith(distDir + path.sep) || absolute.startsWith(path.join(projectDir, "node_modules") + path.sep)) {
+          newIndex.set(index, retained.length);
+          retained.push(index);
+        }
       });
+      trace.files = retained.map(i => files[i]);
+      if (fileHashes) trace.fileHashes = retained.map(i => fileHashes[i]);
+      if (symlinks) {
+        trace.symlinks = [];
+        for (const [old, ...target] of symlinks) {
+          if (!Number.isInteger(old) || old < 0 || old >= files.length) throw new Error("instrumentation 符号链接下标无效");
+          const index = newIndex.get(old);
+          if (index !== undefined) trace.symlinks.push([index, ...target]);
+        }
+      }
       await writeFile(manifest, JSON.stringify(trace));
     },
   },

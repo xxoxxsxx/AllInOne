@@ -61,6 +61,9 @@ RUN DST=$(find /app/node_modules -type d -name better-sqlite3 -path "*node_modul
  && node -e "const db=require('better-sqlite3')(':memory:'); db.exec('select 1'); console.log('better-sqlite3 runtime ok')"
 RUN mkdir -p /data && chown 1000:1000 /data
 USER 1000:1000
+# 两种目标架构都用最终依赖和运行用户启动一次。仅写临时目录，不把测试数据带入镜像。
+RUN --mount=type=bind,source=scripts/smoke-standalone.mjs,target=/tmp/smoke-standalone.mjs \
+    node /tmp/smoke-standalone.mjs /app
 VOLUME /data
 EXPOSE 3000
 CMD ["node", "server.js"]
