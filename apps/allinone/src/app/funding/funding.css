@@ -186,6 +186,12 @@
 #fund-review h3 { margin-top: 12px; }
 
 .fund-table { overflow: auto; }
+.fund-table tr[data-focused] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  scroll-margin-block: calc(var(--portal-bar-height) + 14px);
+}
 .funding table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .funding th, .funding td {
   padding: 11px 10px;

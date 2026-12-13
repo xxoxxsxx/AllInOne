@@ -6,6 +6,7 @@
 // - 额度耗尽的股票不进入本轮（windowStatus.capped）。
 
 import type { Database } from "better-sqlite3";
+import { recordJob } from "@/lib/scheduler-health";
 
 import { calendarReviewed, isOpen } from "./calendar";
 import { apiKeyOf, getDB, listStocks, listLevels, now, pruneHistory, queryWindows, schedules, value } from "./store";
@@ -27,10 +28,11 @@ export function startStocksScheduler(): void {
   try {
     getDB();
   } catch {
-    // 数据库不可用时静默退出，避免把页面渲染拖垮；下次调用可重试。
+    recordJob('stocks', '执行失败');
     return;
   }
   started = true;
+  recordJob('stocks', '已启动');
   // Never replay the minute during which the process started.
   let lastMinute = Math.floor(Date.now() / 60000);
   const tick = (): void => {
@@ -49,8 +51,11 @@ export function startStocksScheduler(): void {
       }
       fireSchedules(getDB(), new Date(currentMinute * 60000));
     } catch {
-      // 调度失败不影响下一轮。
+      recordJob('stocks', '执行失败');
+      scheduleNext();
+      return;
     }
+    recordJob('stocks', '正常');
     scheduleNext();
   };
   const scheduleNext = (): void => {

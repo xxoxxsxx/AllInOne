@@ -223,6 +223,10 @@ function getCreateSummary(form: HTMLFormElement, kind: EventType) {
     }
   }
 
+  if (kind === "void" || kind === "replace") {
+    items.push({ label: "原出货充值提醒", value: new FormData(form).has("cancelReminders") ? "暂停未发送且未手动调整的提醒" : "保留" });
+  }
+
   const note = getInputValue(form, "note");
 
   if (note) {

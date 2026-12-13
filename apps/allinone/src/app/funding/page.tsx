@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import FundingClient from "./funding-client";
 import "./funding.css";
 
@@ -9,7 +10,9 @@ export default function FundingPage() {
       <Link href="/" className="fund-back">
         <span aria-hidden="true">‹</span> 工作台概览
       </Link>
-      <FundingClient />
+      <Suspense fallback={<p role="status">正在读取台账…</p>}>
+        <FundingClient />
+      </Suspense>
     </main>
   );
 }

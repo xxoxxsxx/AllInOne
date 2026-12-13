@@ -934,6 +934,7 @@ export function DocumentsClient(props: {
   tags: DocTag[];
   /** 首页入口链接可带 ?status= 过滤参数（由 page 层解析后传入）。 */
   initialStatus?: "all" | DocStatus;
+  initialId?: number | null;
 }) {
   const { documents, holders, categories, tags, initialStatus = "all" } = props;
   const router = useRouter();
@@ -950,7 +951,7 @@ export function DocumentsClient(props: {
   const reorderBusyRef = useRef(false);
   const [orderError, setOrderError] = useState("");
   const [dragId, setDragId] = useState<number | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(props.initialId ?? null);
   const [formOpen, setFormOpen] = useState(false);
   // 「续签」预填：基于现有证件复制一份，日期清空重新录入。
   const [renewFrom, setRenewFrom] = useState<FormState | null>(null);

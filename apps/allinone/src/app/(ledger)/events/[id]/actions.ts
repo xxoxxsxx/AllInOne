@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createVoid, updateEvent } from "@/lib/ledger/events";
+import { cancelShipmentReminders } from "@/lib/ledger/recharge-reminders";
 import { getCurrentShanghaiDateTimeLocal } from "@/lib/ledger/time";
 
 function getString(formData: FormData, key: string) {
@@ -72,10 +73,12 @@ export async function updateEventAction(formData: FormData) {
 
 export async function voidShipmentAction(formData: FormData) {
   const id = getString(formData, "id");
+  const cdk = getString(formData, "cdk");
+  const occurredAt = getCurrentShanghaiDateTimeLocal();
   try {
     await createVoid({
-      cdk: getString(formData, "cdk"),
-      occurredAt: getCurrentShanghaiDateTimeLocal(),
+      cdk,
+      occurredAt,
       note: getString(formData, "note"),
       shipment: {
         id,
@@ -86,12 +89,16 @@ export async function voidShipmentAction(formData: FormData) {
   } catch (error) {
     return { error: error instanceof Error ? error.message : "作废失败，请重试。" };
   }
+  const message = getString(formData, "cancelReminders") === "1"
+    ? await cancelShipmentReminders({ kind: "void", cdk, occurredAt, shipmentId: id }) : "";
+  if (message) revalidatePath("/reminders");
+  revalidatePath("/events/recharge");
   revalidatePath("/");
   revalidatePath("/ledger");
   revalidatePath("/events");
   revalidatePath("/events/new");
   revalidatePath(`/events/${id}`);
-  return { success: true };
+  return { success: true, message };
 }
 
 export async function saveRefundAction(formData: FormData) {

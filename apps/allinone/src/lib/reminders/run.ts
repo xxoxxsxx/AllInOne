@@ -15,6 +15,7 @@
 // 测试通过注入 channelsConfig / channelSender / photoSender 替身，绝不做真实网络推送。
 
 import type Database from "better-sqlite3";
+import { recordJob } from "@/lib/scheduler-health";
 
 import { enabledChannels, channelStatus, type ChannelConfig, type SendOutcome } from "@/modules/stocks/notify";
 import { filterModuleChannels, getModulePolicy } from "@/lib/channels/module-policy";
@@ -29,6 +30,7 @@ import { ALERT_TITLE, REMINDERS_TITLE, buildChannelMessage, sendTelegramPhoto } 
 import { scheduledAtOf, computeDue, type ScheduleLike } from "./schedules";
 import {
   applyScheduleUpdates,
+  clearDeliveredRetries,
   getRemindersDB,
   getReminder,
   listRetryDueSchedules,
@@ -257,34 +259,37 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
   const now = opts.nowMs ?? Date.now();
   const policy = getModulePolicy(db, "reminders");
   // 关闭模块时不推进计划或重试状态；重新开启后沿用原有错过/补发规则。
-  if (!policy.enabled) return { ran: false, reason: "module_disabled", dueCount: 0, delivered: 0, catchupCount: 0, missedCount: 0, retryScheduled: 0, dispatches: [] };
-  const runSchedules = listRunSchedules(db);
-  const retryDue = listRetryDueSchedules(db, now);
-  const { due, updates } = computeDue({ schedules: runSchedules.map((r) => r.schedule), now });
-  const dueById = new Map(due.map((d) => [d.schedule.id, d]));
-  const textById = new Map(runSchedules.map((r) => [r.schedule.id, r.text]));
-
-  // missed 更新（once 超宽限 / 停机跳过）先落库并记日志；不需要渠道可用。
-  const missedUpdates = updates.filter((u) => !dueById.has(u.id));
-  applyScheduleUpdates(db, missedUpdates, now);
-  let missedCount = 0;
-  for (const u of missedUpdates) {
-    const schedule = runSchedules.find((r) => r.schedule.id === u.id)?.schedule;
-    const fallbackMs = u.missed && typeof u.missed === "object" ? u.missed.toMs : now;
-    const scheduledAtMs = (schedule ? scheduledAtOf(schedule) : null) ?? fallbackMs;
-    logFire(db, {
-      scheduleId: u.id,
-      scheduledAt: iso(scheduledAtMs),
-      status: "missed",
-      detail: describeMissed(u.missed),
-      channelResults: [],
-      attemptedAt: iso(now),
-    });
-    missedCount++;
-  }
-
+  const disabled = { ran: false, reason: "module_disabled", dueCount: 0, delivered: 0, catchupCount: 0, missedCount: 0, retryScheduled: 0, dispatches: [] };
+  if (!policy.enabled) return disabled;
   const globalConfig = await (opts.channelsConfig ? opts.channelsConfig() : defaultChannelsConfig()());
-  const config = globalConfig ? filterModuleChannels(globalConfig, policy) : null;
+  const current = getModulePolicy(db, "reminders");
+  if (!current.enabled) return disabled;
+  const config = globalConfig ? filterModuleChannels(globalConfig, current) : null;
+  const canSend = config !== null && enabledChannels(config).length > 0;
+  // 读取渠道之后才领取任务。常规触发与重试同样先落库再投递，并发 tick 不能重复领取。
+  const { due, retryDue, textById, missedCount } = db.transaction(() => {
+    clearDeliveredRetries(db);
+    // 每个调度只有一个重试位置，旧重试结束后再推进下一槽位，避免互相覆盖。
+    const rows = listRunSchedules(db, true);
+    const retryDue = listRetryDueSchedules(db, now);
+    const { due, updates } = computeDue({ schedules: rows.map((r) => r.schedule), now });
+    const dueIds = new Set(due.map((d) => d.schedule.id));
+    const byId = new Map(rows.map((r) => [r.schedule.id, r]));
+    const claimed = canSend ? updates : updates.filter((u) => !dueIds.has(u.id));
+    applyScheduleUpdates(db, claimed, now);
+    if (canSend) for (const retry of retryDue) setScheduleRetry(db, retry.schedule.id, null);
+    let missedCount = 0;
+    for (const u of claimed) {
+      if (!u.missed) continue;
+      const at = u.missed === true ? scheduledAtOf(byId.get(u.id)!.schedule) : u.missed.fromMs;
+      logFire(db, {
+        scheduleId: u.id, scheduledAt: iso(at ?? now), status: "missed",
+        detail: describeMissed(u.missed), channelResults: [], attemptedAt: iso(now),
+      });
+      if (!dueIds.has(u.id)) missedCount++;
+    }
+    return { due, retryDue, textById: byId, missedCount };
+  }).immediate();
   const emptyResult: RemindersTickResult = {
     ran: false,
     reason: "",
@@ -295,34 +300,17 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
     retryScheduled: 0,
     dispatches: [],
   };
-  if (!config || enabledChannels(config).length === 0) {
-    return { ...emptyResult, reason: "channels_unavailable" };
-  }
+  if (!config || !canSend) return { ...emptyResult, reason: "channels_unavailable" };
 
   const dispatches: TickDispatch[] = [];
   let delivered = 0;
   let catchupCount = 0;
   let retryScheduled = 0;
 
-  // 常规到期：先持久化行更新（at-most-once），再逐条投递。
-  const dueUpdates = updates.filter((u) => dueById.has(u.id));
-  applyScheduleUpdates(db, dueUpdates, now);
-  // 与到期更新一并落库的停机跳过（interval 多槽位 / cron 停机窗口）：补一条 missed 日志。
-  for (const u of dueUpdates) {
-    if (!(u.missed && typeof u.missed === "object")) continue;
-    logFire(db, {
-      scheduleId: u.id,
-      scheduledAt: iso(u.missed.fromMs),
-      status: "missed",
-      detail: describeMissed(u.missed),
-      channelResults: [],
-      attemptedAt: iso(now),
-    });
-  }
   for (const d of due) {
     const entry: DeliveryEntry = {
       schedule: d.schedule,
-      text: textById.get(d.schedule.id) ?? "",
+      text: textById.get(d.schedule.id)?.text ?? "",
       scheduledAtMs: scheduledAtOf(d.schedule) ?? now,
       catchup: d.catchup,
       retryCount: 0,
@@ -428,13 +416,16 @@ export function startRemindersScheduler(): void {
   if (schedulerStarted) return;
   if (process.env.DISABLE_SCHEDULER === "1") return;
   schedulerStarted = true;
+  recordJob('reminders', '已启动');
   const tick = (): void => {
     if (tickInFlight) return;
     tickInFlight = true;
     void (async () => {
       try {
-        await runRemindersTick();
+        const result = await runRemindersTick();
+        recordJob('reminders', result.reason === 'module_disabled' ? '未开启推送' : result.reason === 'channels_unavailable' ? '渠道不可用' : result.dispatches.some(d => d.status !== '成功') ? '投递异常' : '正常');
       } catch (error) {
+        recordJob('reminders', '执行失败');
         console.error("提醒事项调度失败", error);
       } finally {
         tickInFlight = false;

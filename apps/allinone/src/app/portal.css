@@ -207,7 +207,9 @@
 .home-task-dot { width: 7px; height: 7px; margin-inline: 4px; border-radius: 50%; }
 .home-rows { padding: 0 13px; }
 .home-rows li + li { border-top: 1px solid var(--border); }
-.home-rows a {
+.home-rows summary {
+  list-style: none;
+  cursor: pointer;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
@@ -216,7 +218,17 @@
   min-height: 48px;
   border-radius: 6px;
 }
-.home-rows a:is(:hover, :focus-visible) { background: var(--surface-2); }
+.home-rows summary::-webkit-details-marker { display: none; }
+.home-rows summary:is(:hover, :focus-visible) { background: var(--surface-2); }
+.home-rows details[open] .home-chevron { transform: rotate(90deg); }
+.home-task-list { margin: 0 0 10px; padding: 3px 12px; background: var(--surface-2); border-radius: 7px; }
+.home-task-list a { display: flex; align-items: center; justify-content: space-between; min-height: 40px; gap: 10px; font-size: 14px; }
+.home-task-list a + a { border-top: 1px solid var(--border); }
+.home-task-list a span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-task-list a span:last-child { color: var(--text-2); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.home-task-list .home-group-link { justify-content: end; font-size: 13px; }
+.home-task-list a:is(:hover,:focus-visible), .home-task-list .home-group-link { color: var(--accent); }
+.home-dashboard > * { min-width: 0; }
 .home-rows strong { font-variant-numeric: tabular-nums; }
 .home-empty { padding: 15px 20px; color: var(--text-2); }
 .home-chevron { color: var(--text-2); font-size: 16px; line-height: 1; }
@@ -270,12 +282,16 @@
 
 @container workspace (min-width: 690px) {
   .home-dashboard:has(.home-activity) { grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr); }
-  .home-activity { align-self: end; }
+  .home-activity { align-self: start; }
 }
 
 @container workspace (max-width: 430px) {
   .home-heading { align-items: start; margin-top: 6px; }
   .home-signals, .home-tools ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-signals a { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+  .home-signals a > .tool-icon { grid-row: 1; width: 28px; height: 28px; }
+  .home-signals a > span:not(.home-chevron, .tool-icon) { grid-row: 2; grid-column: 1 / -1; }
+  .home-signals a > .home-chevron { grid-row: 1; }
   .home-tools small { line-height: 1.45; }
 }
 

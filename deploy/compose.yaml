@@ -10,16 +10,21 @@ services:
     init: true
     user: "1000:1000"
     ports:
-      - "36889:3000"
+      - "${ALLINONE_BIND_IP:-0.0.0.0}:36889:3000"
     environment:
       TZ: Asia/Shanghai
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       DATA_DIR: /data
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
+      BACKUP_KEEP: "${BACKUP_KEEP:-7}"
+      DISABLE_SCHEDULER: "${DISABLE_SCHEDULER:-0}"
     volumes:
-      # 数据卷：台账、股票、travel 与 documents（证件库及原始附件）；备份整个目录。
       - /volume3/docker/allinone/data:/data
+      # 使用独立目录，建议放在另一块磁盘。两个宿主机目录都需要 UID 1000 可写。
+      - ${ALLINONE_BACKUP_DIR:-/volume3/docker/allinone/backups}:/backups
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

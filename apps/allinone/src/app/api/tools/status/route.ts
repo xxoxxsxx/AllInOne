@@ -1,4 +1,5 @@
 import { getStatuses } from "@/lib/health";
+import { schedulerHealth } from "@/lib/scheduler-health";
 
 export const dynamic = "force-dynamic";
 
@@ -7,10 +8,10 @@ export async function GET() {
   try {
     const tools = await getStatuses();
     return Response.json(
-      { checkedAt: new Date().toISOString(), tools },
+      { checkedAt: new Date().toISOString(), tools, jobs: schedulerHealth() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
-    return Response.json({ checkedAt: new Date().toISOString(), tools: [] }, { status: 200 });
+    return Response.json({ checkedAt: new Date().toISOString(), tools: [], jobs: schedulerHealth() }, { status: 200 });
   }
 }

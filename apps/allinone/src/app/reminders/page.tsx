@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getRemindersDB, listReminders, type ReminderView, type ScheduleView } from "@/lib/reminders/store";
 import { getModulePolicy } from "@/lib/channels/module-policy";
 import { ReminderPushSettings } from "./push-settings";
+import { latestDeliveryIssues } from "@/lib/reminders/overview";
+import { shanghaiDayRange } from "@/lib/home-stats";
 
 import { RemindersClient, type ReminderCard, type ReminderStatus } from "./reminders-client";
 
@@ -15,6 +17,7 @@ export const metadata = {
 /** 单条调度是否还有未来触发（供排序与状态徽章）。 */
 function schedulePending(s: ScheduleView): string | null {
   if (!s.enabled) return null;
+  if (s.retryAt) return s.retryAt;
   if (s.kind === "once") return s.sent >= 1 || s.missedAt !== null ? null : s.at;
   if (s.kind === "interval") return s.total !== null && s.sent >= s.total ? null : s.nextAt;
   return s.nextAt;
@@ -22,6 +25,7 @@ function schedulePending(s: ScheduleView): string | null {
 
 function reminderStatus(r: ReminderView): ReminderStatus {
   if (!r.enabled) return "paused";
+  if (r.schedules.some(s => s.enabled && s.retryAt)) return "retry";
   if (r.schedules.some((s) => s.kind === "once" && s.missedAt !== null)) return "missed";
   const allDone =
     r.schedules.length > 0 &&
@@ -35,7 +39,7 @@ function reminderStatus(r: ReminderView): ReminderStatus {
 }
 
 /** 组装卡片视图：下次触发（最早未处理时间）与状态徽章在服务端算好，客户端只做展示与操作。 */
-function toCard(r: ReminderView): ReminderCard {
+function toCard(r: ReminderView, issues: ReturnType<typeof latestDeliveryIssues>): ReminderCard {
   const pending = r.schedules
     .filter((s) => r.enabled)
     .map(schedulePending)
@@ -64,14 +68,20 @@ function toCard(r: ReminderView): ReminderCard {
       nextAt: s.nextAt,
       enabled: s.enabled,
       missedAt: s.missedAt,
+      retryAt: s.retryAt,
+      issue: issues.get(s.id)?.status,
     })),
     nextAt: pending[0] ?? null,
-    status: reminderStatus(r),
+    status: r.enabled && r.schedules.some(s => issues.has(s.id)) ? "failed" : reminderStatus(r),
   };
 }
 
-export default function RemindersPage() {
-  const reminders = listReminders(getRemindersDB()).map(toCard);
+export default async function RemindersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const { view } = await searchParams;
+  const db = getRemindersDB();
+  const issues = latestDeliveryIssues(db);
+  const reminders = listReminders(db).map(r => toCard(r, issues));
+  const { startMs, endMs } = shanghaiDayRange(Date.now());
   // 排序：启用中的按下次触发时间升序（无下次触发的靠后），已暂停的放最后。
   reminders.sort((a, b) => {
     if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
@@ -84,7 +94,10 @@ export default function RemindersPage() {
     <main className="rem-page">
       <Link href="/" className="rem-back">← 工具箱</Link>
       <RemindersClient
+        key={`${view || 'all'}-${startMs}`}
         initialReminders={reminders}
+        initialView={view === 'today' || view === 'failed' || view === 'week' ? view : 'all'}
+        dayEnd={endMs}
         pushSettings={<ReminderPushSettings initial={getModulePolicy(getRemindersDB(), "reminders")} />}
       />
     </main>

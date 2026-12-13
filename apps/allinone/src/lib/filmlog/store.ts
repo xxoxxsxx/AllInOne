@@ -195,7 +195,8 @@ export function contentTypeOfImage(storedName: string): string | null {
 export function openFilmDb(file?: string): Database.Database {
   const dbPath = file ?? filmlogDbPath();
   if (dbPath !== ":memory:") {
-    fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+    // 运行时数据库可能位于外部卷，不能作为构建依赖追踪。
+    fs.mkdirSync(path.dirname(path.resolve(/* turbopackIgnore: true */ dbPath)), { recursive: true });
   }
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");

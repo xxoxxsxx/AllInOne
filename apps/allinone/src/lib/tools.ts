@@ -20,7 +20,9 @@ export function configDir(): string {
 
 function readJsonFile<T>(file: string): { ok: true; data: T } | { ok: false; error: string } {
   try {
-    const raw = fs.readFileSync(path.join(configDir(), file), "utf8");
+    // 默认配置由 next.config.ts 显式打包，运行时挂载目录不参与追踪。
+    const filename = path.join(/* turbopackIgnore: true */ configDir(), file);
+    const raw = fs.readFileSync(/* turbopackIgnore: true */ filename, "utf8");
     return { ok: true, data: JSON.parse(raw) as T };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

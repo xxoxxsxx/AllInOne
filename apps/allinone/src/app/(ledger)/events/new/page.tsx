@@ -136,6 +136,13 @@ export default async function EventNewPage({
                 })}
               />
 
+              {(kind === "void" || kind === "replace") && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="cancelReminders" value="1" />
+                  取消原出货未发送的充值提醒（暂停并保留记录，跳过手动调整的提醒）
+                </label>
+              )}
+
               <div className="ui-panel sticky bottom-4 z-10">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>

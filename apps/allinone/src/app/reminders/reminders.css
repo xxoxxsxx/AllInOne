@@ -509,6 +509,9 @@
   background: var(--accent-soft);
 }
 
+.rem-card:target { outline: 2px solid var(--accent); scroll-margin-block: 18px; }
+.rem-badge.is-failed { color: var(--danger); border-color: var(--danger); }
+.rem-badge.is-retry,
 .rem-badge.is-missed {
   border-color: color-mix(in srgb, var(--rem-amber) 45%, var(--border));
   color: var(--rem-amber);

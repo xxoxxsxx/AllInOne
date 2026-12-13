@@ -526,17 +526,23 @@ function scheduleToLike(r: ScheduleRow): import("./schedules").ScheduleLike {
   };
 }
 
-const RUN_SELECT = `SELECT s.* FROM reminder_schedules s
+const RUN_SELECT = `SELECT s.*, r.text FROM reminder_schedules s
   JOIN reminders r ON r.id = s.reminder_id
   WHERE s.enabled = 1 AND r.enabled = 1`;
 
-export function listRunSchedules(db: Database.Database): RunSchedule[] {
-  const rows = db.prepare(RUN_SELECT).all() as ScheduleRow[];
-  const textStmt = db.prepare("SELECT text FROM reminders WHERE id=?");
-  return rows.map((r) => ({
-    schedule: scheduleToLike(r),
-    text: (textStmt.get(r.reminder_id) as { text: string } | undefined)?.text ?? "",
-  }));
+export function listRunSchedules(db: Database.Database, skipRetrying = false): RunSchedule[] {
+  const rows = db.prepare(RUN_SELECT + (skipRetrying ? " AND s.retry_at IS NULL" : "")).all() as (ScheduleRow & { text: string })[];
+  return rows.map((r) => ({ schedule: scheduleToLike(r), text: r.text }));
+}
+
+/** 清理旧版本已送达但仍留在重试队列的记录。手动测试不代表定时投递成功。 */
+export function clearDeliveredRetries(db: Database.Database): void {
+  db.prepare(`UPDATE reminder_schedules SET retry_at=NULL, retry_count=0, retry_scheduled_at=NULL, retry_catchup=0
+    WHERE retry_at IS NOT NULL AND EXISTS (
+      SELECT 1 FROM reminder_fire_log l WHERE l.schedule_id=reminder_schedules.id
+        AND l.scheduled_at=reminder_schedules.retry_scheduled_at
+        AND l.status IN ('sent','catchup','partial') AND l.detail NOT LIKE '手动测试%'
+    )`).run();
 }
 
 export type RetryDueSchedule = {
@@ -551,11 +557,10 @@ export type RetryDueSchedule = {
 export function listRetryDueSchedules(db: Database.Database, nowMs: number): RetryDueSchedule[] {
   const rows = db
     .prepare(`${RUN_SELECT} AND s.retry_at IS NOT NULL AND s.retry_at <= ?`)
-    .all(new Date(nowMs).toISOString()) as ScheduleRow[];
-  const textStmt = db.prepare("SELECT text FROM reminders WHERE id=?");
+    .all(new Date(nowMs).toISOString()) as (ScheduleRow & { text: string })[];
   return rows.map((r) => ({
     schedule: scheduleToLike(r),
-    text: (textStmt.get(r.reminder_id) as { text: string } | undefined)?.text ?? "",
+    text: r.text,
     scheduledAt: r.retry_scheduled_at ? Date.parse(r.retry_scheduled_at) : Date.now(),
     catchup: r.retry_catchup === 1,
     retryCount: r.retry_count,

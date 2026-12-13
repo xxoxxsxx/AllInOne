@@ -9,10 +9,13 @@
 // 体量护栏：附件 + 清单合计超过上限（默认 2GB）在打包前直接抛错。
 
 import type Database from "better-sqlite3";
+import { closeSync, mkdtempSync, openSync, readSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import type { DocStatus, DocumentRecord, DurationUnit } from "./db";
 import { listDocuments } from "./db";
-import { buildZip, type ZipEntry } from "./zip";
+import { buildZip, zipChunks, type ZipEntry } from "./zip";
 
 export const BACKUP_MANIFEST_SCHEMA_VERSION = 1;
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
@@ -109,6 +112,47 @@ export function buildDocumentBackup(
   readAttachment: (file: string) => Buffer | null,
   opts: BackupOptions = {},
 ): DocumentBackupResult {
+  const { entries, ...result } = prepareBackup(db, readAttachment, opts);
+  return { ...result, zip: buildZip(entries) };
+}
+
+/** 下载路径用已解除目录链接的临时文件固定附件快照，客户端中断时立即关闭。
+ * 读取原件、缺失检查和容量检查在发送响应头前完成。按下载速度逐件编码 ZIP。 */
+export function streamDocumentBackup(db: Database.Database, readAttachment: (file: string) => Buffer | null, opts: BackupOptions = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "documents-export-"));
+  const file = path.join(/* turbopackIgnore: true */ dir, "snapshot");
+  let fd: number | undefined;
+  function close() {
+    if (fd !== undefined) closeSync(fd);
+    fd = undefined;
+  }
+  try {
+    try {
+      fd = openSync(file, "wx+", 0o600);
+      unlinkSync(file);
+    } finally { rmdirSync(dir); }
+    const { entries, ...result } = prepareBackup(db, readAttachment, opts, fd);
+    if (result.stats.missing.length) {
+      close();
+      return { ...result, stream: null };
+    }
+    if (entries.length > 65535) throw new Error("ZIP 条目超过 65535 个");
+    const chunks = zipChunks(entries);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        try {
+          const part = chunks.next();
+          if (part.done) { close(); controller.close(); }
+          else controller.enqueue(part.value);
+        } catch (error) { close(); controller.error(error); }
+      },
+      cancel() { chunks.return(undefined); close(); },
+    });
+    return { ...result, stream };
+  } catch (error) { close(); throw error; }
+}
+
+function prepareBackup(db: Database.Database, readAttachment: (file: string) => Buffer | null, opts: BackupOptions, fd?: number) {
   const generatedAt = opts.generatedAt ?? new Date();
   if (!(generatedAt instanceof Date) || Number.isNaN(generatedAt.getTime())) {
     throw new Error("备份时间（generatedAt）必须是有效日期");
@@ -120,7 +164,7 @@ export function buildDocumentBackup(
   // 期间其他连接无法提交删除/修改，避免「半新半旧」的不一致备份。持锁期间磁盘上的
   // 附件文件也不会被并发清理（删除流程先提交 DB 事务再清理文件）。
   // ZIP 编码与清单序列化是纯 CPU 工作，放在锁外执行。
-  const snapshot = db.transaction(() => collectBackupSnapshot(db, readAttachment)).immediate();
+  const snapshot = db.transaction(() => collectBackupSnapshot(db, readAttachment, maxBytes, fd)).immediate();
   const { docs, holders, categories, tags, missingSet, manifestDocs, fileEntries, fileCount } = snapshot;
 
   const manifest: BackupManifest = {
@@ -142,7 +186,7 @@ export function buildDocumentBackup(
   };
 
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2), "utf8");
-  const totalBytes = manifestBytes.length + fileEntries.reduce((n, e) => n + e.data.length, 0);
+  const totalBytes = manifestBytes.length + snapshot.attachmentBytes;
   if (totalBytes > maxBytes) {
     throw new Error(
       `备份合计 ${totalBytes} 字节，超过 ${maxBytes} 字节上限，请先缩减附件规模（导出已取消，未生成不完整备份）`,
@@ -151,11 +195,10 @@ export function buildDocumentBackup(
 
   const entries: ZipEntry[] = [
     { name: "backup/manifest.json", data: manifestBytes, timestamp: generatedAt },
-    ...fileEntries.map((e) => ({ name: e.name, data: e.data, timestamp: generatedAt })),
+    ...fileEntries.map((e) => ({ name: e.name, get data() { return e.data; }, timestamp: generatedAt })),
   ];
-  const zip = buildZip(entries);
   return {
-    zip,
+    entries,
     stats: { documents: docs.length, files: fileCount, missing: manifest.missing_files },
     manifest,
   };
@@ -171,11 +214,26 @@ type BackupSnapshot = {
   manifestDocs: BackupManifestDocument[];
   fileEntries: Array<{ name: string; data: Buffer }>;
   fileCount: number;
+  attachmentBytes: number;
 };
+
+function stagedFile(name: string, fd: number, offset: number, length: number) {
+  return { name, get data() {
+    const result = Buffer.allocUnsafe(length);
+    for (let pos = 0; pos < length;) {
+      const n = readSync(fd, result, pos, length - pos, offset + pos);
+      if (!n) throw new Error("备份临时文件不完整");
+      pos += n;
+    }
+    return result;
+  } };
+}
 
 function collectBackupSnapshot(
   db: Database.Database,
   readAttachment: (file: string) => Buffer | null,
+  maxBytes: number,
+  fd?: number,
 ): BackupSnapshot {
   const docs = listDocuments(db);
   const sortOrders = new Map<number, number>(
@@ -196,6 +254,7 @@ function collectBackupSnapshot(
   const fileEntries: Array<{ name: string; data: Buffer }> = [];
   const usedNames = new Set<string>();
   let fileCount = 0;
+  let attachmentBytes = 0;
 
   for (const doc of docs) {
     const files: BackupManifestFile[] = [];
@@ -223,14 +282,21 @@ function collectBackupSnapshot(
           throw new Error(`附件存储名冲突（${JSON.stringify(f.file)}），数据库内出现重复文件名，无法无损打包`);
         }
         usedNames.add(f.file);
-        fileEntries.push({ name: `files/${f.file}`, data: bytes });
+        if (attachmentBytes + bytes.length > maxBytes) throw new Error(`附件超过 ${maxBytes} 字节上限，已停止读取`);
+        const name = `files/${f.file}`;
+        if (fd === undefined) fileEntries.push({ name, data: bytes });
+        else {
+          writeFileSync(fd, bytes);
+          fileEntries.push(stagedFile(name, fd, attachmentBytes, bytes.length));
+        }
+        attachmentBytes += bytes.length;
       }
       files.push(entry);
     }
     manifestDocs.push(toManifestDocument(doc, files, sortOrders.get(doc.id)));
   }
 
-  return { docs, holders, categories, tags, missingSet, manifestDocs, fileEntries, fileCount };
+  return { docs, holders, categories, tags, missingSet, manifestDocs, fileEntries, fileCount, attachmentBytes };
 }
 
 function toManifestDocument(doc: DocumentRecord, files: BackupManifestFile[], sortOrder: number | undefined): BackupManifestDocument {

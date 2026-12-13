@@ -39,7 +39,7 @@ Frame Lab、摄影拼图和二维码工具在浏览器里处理文件，没有�
 | GET | `/accounts`、`/batches`、`/transfers`、`/goals` | 列表；可按各资源已有字段筛选，不分页 |
 | GET | `/accounts/{id}`、`/batches/{id}`、`/transfers/{id}`、`/goals/{id}` | 读取记录；后续写入可使用返回的 `updatedAt` |
 | GET | `/summary` | 返回 `currencies`、`accounts` 和 `goals`；金额按币种分开 |
-| GET | `/changes?after=0` | 审计变更按 `sequence` 升序，最多 1000 条；下一页把末条 `sequence` 作为 `after`，返回空数组表示读完 |
+| GET | `/changes?after=0` | 审计变更按 `sequence` 升序，最多 1000 条；下一页把末条 `sequence` 作为 `after`，返回空数组表示读完。倒序使用 `?order=desc&limit=50`，后续用 `before` 传末条序号，`limit` 为 1 至 1000 |
 | POST | `/accounts` | 必填 `name`、`kind`（`bank` / `broker`）；可选 `institution`、`note` |
 | PATCH | `/accounts/{id}` | 可修改 `name`、`institution`、`note`、`archived`；账户类型不能修改 |
 | POST | `/batches` | 必填银行 `accountId`、`currency`、`amount`；可选 `name`、`occurredAt`、`note`、`sourceStatus`、`sourceNote` |
@@ -56,7 +56,7 @@ Frame Lab、摄影拼图和二维码工具在浏览器里处理文件，没有�
 
 **金额、筛选和重试：**
 
-- `currency` 使用三位大写代码，如 `HKD`。金额是**最小货币单位的整数字符串**，例如 HKD 20,000.00 写成 `"2000000"`，不能写成 JSON 数字或 `"20000.00"`。日期用 `YYYY-MM-DD` 或带时区的 ISO 时间戳。
+- `currency` 使用三位大写代码，如 `HKD`。金额是**最小货币单位的整数字符串**，例如 HKD 20,000.00 写成 `"2000000"`，不能写成 JSON 数字或 `"20000.00"`。日期用 `YYYY-MM-DD` 或带时区的 ISO 时间戳。纯日期按上海时间解释，作为结束日期时包含当天全天。带时区的时间戳保留精确时刻。流水筛选和目标汇总遵循相同规则。
 - 列表筛选支持 `currency`、`status`、`sourceStatus`、`pathStatus`、`kind`、`accountId`、`fromAccountId`、`toAccountId`、`startDate`、`endDate`。只组合该资源实际包含的字段；转账的 `currency` 也匹配到账币种。日期区间包含两端，按确认日期、发生日期、创建日期的顺序取第一个存在的值。
 - 写入用 JSON 对象，没有业务参数时可传 `{}`。建议给每次逻辑写入一个独立的 `Idempotency-Key`（最长 200 字符）：原请求重试用相同键和相同请求；改请求要换键，否则 `409`。修改旧记录时建议把最近读到的 `updatedAt` 放到 `expectedUpdatedAt`；版本冲突时先重读。`X-Funding-Source` 可标记审计来源（例如 `assistant` 或 `script`），不是鉴权头。审计条目的 `before` / `data` 是变更前 / 后的记录。
 - 常见错误：`400` 参数错误、`404` 记录或路由不存在、`409` 版本冲突／余额不足等、`413` 过大、`415` 媒体类型错误。浏览器跨站写入会被拒绝（`403`）。没有删除记录的接口；使用归档或作废保留历史。

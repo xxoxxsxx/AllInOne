@@ -30,7 +30,8 @@ import {
   type SaveReminderPayload,
 } from "./actions";
 
-export type ReminderStatus = "active" | "paused" | "done" | "missed";
+export type ReminderStatus = "active" | "paused" | "done" | "missed" | "retry" | "failed";
+type View = "all" | "today" | "week" | "failed";
 
 export type ScheduleCard = {
   id: number;
@@ -44,6 +45,8 @@ export type ScheduleCard = {
   nextAt: string | null;
   enabled: boolean;
   missedAt: string | null;
+  retryAt: string | null;
+  issue?: "failed" | "partial";
 };
 
 export type ImageCard = { id: number; storedName: string; originalName: string; mime: string; size: number };
@@ -63,6 +66,8 @@ const STATUS_LABELS: Record<ReminderStatus, string> = {
   paused: "已暂停",
   done: "已完成",
   missed: "已错过",
+  retry: "等待重试",
+  failed: "推送异常",
 };
 
 const KIND_LABELS = { once: "单次", interval: "间隔", cron: "cron" } as const;
@@ -283,6 +288,10 @@ function ScheduleRowEditor({
 // —— 卡片 ——
 
 function scheduleSummaryLines(s: ScheduleCard): string {
+  if (s.retryAt) return `${KIND_LABELS[s.kind]} · 推送失败，${fmtLocal(s.retryAt)} 重试`;
+  const issue = s.issue === 'failed' ? '投递失败' : '未完全送达';
+  if (s.kind === "once" && s.issue) return `单次 · ${fmtLocal(s.at)} · ${issue}`;
+  if (s.issue) return `${scheduleSummaryLines({ ...s, issue: undefined })} · 最近一次${issue}`;
   if (s.kind === "once") {
     const state = s.missedAt !== null ? "已错过（未推送）" : s.sent >= 1 ? "已发送" : `下次 ${fmtLocal(s.at)}`;
     return `单次 · ${fmtLocal(s.at)} · ${state}`;
@@ -368,7 +377,10 @@ function ReminderCardView({
 
 // —— 主组件 ——
 
-export function RemindersClient({ initialReminders, pushSettings }: { initialReminders: ReminderCard[]; pushSettings: ReactNode }) {
+export function RemindersClient({ initialReminders, pushSettings, initialView, dayEnd }: {
+  initialReminders: ReminderCard[]; pushSettings: ReactNode; initialView: View; dayEnd: number;
+}) {
+  const [view, setView] = useState<View>(initialView);
   const router = useRouter();
   const [reminders, setReminders] = useState<ReminderCard[]>(initialReminders);
   useEffect(() => {
@@ -597,6 +609,18 @@ export function RemindersClient({ initialReminders, pushSettings }: { initialRem
   });
   const upcoming = ordered.filter((card) => card.enabled && card.nextAt);
   const totalPending = upcoming.length;
+  const visible = ordered.filter(card => {
+    if (view === 'all') return true;
+    if (view === 'failed') return card.schedules.some(s => s.issue);
+    if (!card.enabled) return false;
+    return card.schedules.some(s => {
+      if (!s.enabled) return false;
+      const due = s.retryAt ?? (s.kind === 'once' ? (!s.sent && !s.missedAt ? s.at : null) : s.nextAt);
+      if (!due) return false;
+      const time = Date.parse(due);
+      return time < dayEnd + (view === 'week' ? 6 * 86400000 : 0) && (s.kind !== 'once' || !!s.retryAt || time >= Date.now() - 86400000);
+    });
+  });
 
   return (
     <div className="rem-root">
@@ -713,10 +737,15 @@ export function RemindersClient({ initialReminders, pushSettings }: { initialRem
 
       <div className="ui-split reminders-workspace">
         <section className="rem-list" aria-label="提醒列表">
+          <div className="rem-actions" aria-label="筛选提醒">
+            {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常']] as const).map(([key, label]) => (
+              <button type="button" key={key} aria-pressed={key === view} className={`rem-button ${key === view ? 'rem-button-primary' : 'rem-button-secondary'}`} onClick={() => setView(key)}>{label}</button>
+            ))}
+          </div>
           {reminders.length === 0 ? (
             <p className="rem-empty">还没有提醒。点击「新建提醒」创建第一条：支持单次、间隔重复与 cron 定时，可附图片。推送前请先在<a href="/channels">全局推送渠道</a>配置 Bark / 飞书 / Telegram。</p>
           ) : (
-            ordered.map((card) => (
+            visible.length === 0 ? <p className="rem-empty">当前筛选下没有提醒。</p> : visible.map((card) => (
               <ReminderCardView
                 key={card.id}
                 card={card}
@@ -737,7 +766,7 @@ export function RemindersClient({ initialReminders, pushSettings }: { initialRem
               <ul className="ui-summary-list">
                 {upcoming.slice(0, 5).map((card) => (
                   <li key={card.id}>
-                    <a href={"#reminder-" + card.id}>{card.text.split("\n")[0] || "图片提醒"}</a>
+                    <a href={"#reminder-" + card.id} onClick={() => setView('all')}>{card.text.split("\n")[0] || "图片提醒"}</a>
                     <span>{fmtLocal(card.nextAt!)}</span>
                   </li>
                 ))}

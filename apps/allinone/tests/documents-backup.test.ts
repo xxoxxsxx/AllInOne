@@ -26,6 +26,7 @@ import {
   BACKUP_MANIFEST_SCHEMA_VERSION,
   backupFileName,
   buildDocumentBackup,
+  streamDocumentBackup,
   type BackupManifest,
 } from "../src/lib/documents/backup.ts";
 import { parseZip } from "./documents-zip-parser.ts";
@@ -300,6 +301,23 @@ test("backup size guard throws before building when over the limit", async () =>
     // 默认上限（2GB）下正常构建。
     const result = buildDocumentBackup(db, readDocumentFile, { generatedAt: FIXED_NOW });
     assert.deepEqual(result.stats.missing, []);
+  });
+});
+
+test("流式下载使用一致快照，超限立即停止读取，并支持中途取消", async () => {
+  await withBackupEnv(async ({ db }) => {
+    const id = createDocument(db, { title: '下载', expiryType: 'date' });
+    uploadDocumentFiles(db, id, [{ data: JPEG, mime: 'image/jpeg' }, { data: PDF, mime: 'application/pdf' }]);
+    const opts = { generatedAt: FIXED_NOW };
+    const expected = buildDocumentBackup(db, readDocumentFile, opts).zip;
+    const result = streamDocumentBackup(db, readDocumentFile, opts);
+    assert.deepEqual(Buffer.from(await new Response(result.stream).arrayBuffer()), expected);
+    const reader = streamDocumentBackup(db, readDocumentFile).stream!.getReader();
+    await reader.read();
+    await reader.cancel();
+    let reads = 0;
+    assert.throws(() => streamDocumentBackup(db, f => { reads++; return readDocumentFile(f); }, { maxBytes: 5 }), /上限/);
+    assert.equal(reads, 1);
   });
 });
 

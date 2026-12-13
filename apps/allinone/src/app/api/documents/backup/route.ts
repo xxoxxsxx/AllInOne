@@ -4,7 +4,7 @@
 
 import { getDocumentsDB } from "@/lib/documents/db";
 import { readDocumentFile } from "@/lib/documents/files";
-import { backupFileName, buildDocumentBackup } from "@/lib/documents/backup";
+import { backupFileName, streamDocumentBackup } from "@/lib/documents/backup";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,8 @@ const BASE_HEADERS = {
 
 export async function GET(): Promise<Response> {
   try {
-    const result = buildDocumentBackup(getDocumentsDB(), readDocumentFile);
-    if (result.stats.missing.length > 0) {
+    const result = streamDocumentBackup(getDocumentsDB(), readDocumentFile);
+    if (!result.stream) {
       // 附件在磁盘上缺失：数据库记录与存储不一致，必须让导出失败而非给出不完整备份。
       return Response.json(
         {
@@ -27,7 +27,7 @@ export async function GET(): Promise<Response> {
       );
     }
     const filename = backupFileName(new Date(result.manifest.generated_at));
-    return new Response(new Uint8Array(result.zip), {
+    return new Response(result.stream, {
       status: 200,
       headers: {
         ...BASE_HEADERS,

@@ -10,15 +10,17 @@ export const metadata = {
   title: "证件夹",
 };
 
-export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
+export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ status?: string; focus?: string }> }) {
+  const { status, focus } = await searchParams;
   const initialStatus = status === "expiring" || status === "expired" || status === "valid" || status === "upcoming" ? status : "all";
   const db = getDocumentsDB();
   return (
     <main className="docs-page">
       <Link href="/" className="docs-back">← 工具箱</Link>
       <DocumentsClient
+        key={`${initialStatus}-${focus ?? ''}`}
         initialStatus={initialStatus}
+        initialId={focus && /^\d+$/.test(focus) ? Number(focus) : null}
         documents={listDocuments(db)}
         holders={listHolders(db)}
         categories={listCategories(db)}

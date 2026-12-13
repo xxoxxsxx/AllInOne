@@ -11,6 +11,7 @@ import {
   isEventKind,
   toEventSuccessMessage,
 } from "@/lib/ledger/events";
+import { cancelShipmentReminders } from "@/lib/ledger/recharge-reminders";
 import type { EventType } from "@/lib/ledger/schema";
 import { getCurrentShanghaiDateTimeLocal } from "@/lib/ledger/time";
 
@@ -126,7 +127,13 @@ export async function createEventAction(formData: FormData) {
     redirectToForm(kind, { error: errorMessage });
   }
 
+  let message = toEventSuccessMessage(kind);
+  if ((kind === "void" || kind === "replace") && getString(formData, "cancelReminders") === "1") {
+    message += await cancelShipmentReminders({ kind, cdk: getString(formData, "cdk"), occurredAt });
+    revalidatePath("/reminders");
+  }
+  revalidatePath("/events/recharge");
   revalidatePath("/events/new");
   revalidatePath("/");
-  redirectToForm(kind, { message: toEventSuccessMessage(kind) });
+  redirectToForm(kind, { message });
 }

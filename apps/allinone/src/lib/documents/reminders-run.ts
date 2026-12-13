@@ -17,6 +17,7 @@
 // 仅 失败（没有任何渠道成功）不写标记，下一轮 tick 自动重试。
 
 import type Database from "better-sqlite3";
+import { recordJob } from "@/lib/scheduler-health";
 
 import {
   channelStatus,
@@ -221,12 +222,15 @@ export function startDocumentReminderScheduler(): void {
   if (schedulerStarted) return;
   if (process.env.DISABLE_SCHEDULER === "1") return;
   schedulerStarted = true;
+  recordJob('documents', '已启动');
   const tick = (): void => {
     void (async () => {
       try {
         const { getDocumentsDB } = await import("./db");
-        await runDocumentExpiryCheck(getDocumentsDB());
+        const result = await runDocumentExpiryCheck(getDocumentsDB());
+        recordJob('documents', !result.enabled ? '未开启推送' : result.reason === 'channels_unavailable' ? '渠道不可用' : result.ran && !result.sent ? '投递异常' : '正常');
       } catch (error) {
+        recordJob('documents', '执行失败');
         console.error("证件到期提醒检查失败", error);
       }
     })();

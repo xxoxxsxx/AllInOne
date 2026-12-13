@@ -274,7 +274,8 @@ export function openDB(dir?: string, file = "ticker.db"): Database.Database {
   }
   const base = dir ?? path.join(dataDir(), "tickersentry");
   fs.mkdirSync(base, { recursive: true, mode: 0o700 });
-  const db = new Database(path.join(base, file));
+  // 只在运行时打开数据库，避免将可变目录纳入构建追踪。
+  const db = new Database(path.join(/* turbopackIgnore: true */ base, file));
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.pragma("busy_timeout = 5000");

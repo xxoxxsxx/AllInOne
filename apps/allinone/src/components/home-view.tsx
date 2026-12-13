@@ -3,6 +3,7 @@ import { ToolIcon } from "@/components/tool-icon";
 import { toolHref } from "@/lib/tool-entry";
 import type { HomeModuleStats } from "@/lib/home-stats";
 import type { ToolConfig } from "@/lib/types";
+import type { TaskGroup } from "@/lib/home-queue";
 
 const shortcuts = [
   { id: "funding", detail: "登记资金，核对入金与汇款" },
@@ -14,22 +15,12 @@ const shortcuts = [
 interface HomeViewProps {
   tools: ToolConfig[];
   loadError: string | null;
-  documentSummary: { expiring: number; expired: number } | null;
-  documentReminderError: boolean;
-  filmSummary: { expired: number; soon: number } | null;
-  fundingPending: number | null;
+  queue: { groups: TaskGroup[]; unavailable: string[] };
   stats: HomeModuleStats;
 }
 
-export function HomeView({ tools, loadError, documentSummary, documentReminderError, filmSummary, fundingPending, stats }: HomeViewProps) {
-  const overview = [
-    { href: "/reminders", tone: "amber", label: "今日待办提醒", count: stats.remindersToday },
-    { href: "/funding#fund-review", tone: "green", label: "资金来源与路径待核实", count: fundingPending },
-    { href: "/documents?status=expiring", tone: "amber", label: "即将到期的证件", count: documentSummary?.expiring ?? null },
-    { href: "/documents?status=expired", tone: "red", label: "已过期的证件", count: documentSummary?.expired ?? null },
-    { href: "/filmlog", tone: "red", label: "已过期的库存胶卷", count: filmSummary?.expired ?? null },
-    { href: "/filmlog", tone: "amber", label: "半年内到期的库存胶卷", count: filmSummary?.soon ?? null },
-  ].filter((item): item is typeof item & { count: number } => item.count !== null && item.count > 0);
+export function HomeView({ tools, loadError, queue, stats }: HomeViewProps) {
+  const overview = queue.groups;
   const activity = [
     { href: "/stocks", icon: "chart", label: "今日股票触发", count: stats.stockAlertsToday },
     { href: "/ledger", icon: "key", label: "有效 CDK", count: stats.cdkActive },
@@ -52,7 +43,7 @@ export function HomeView({ tools, loadError, documentSummary, documentReminderEr
         <time className="home-date" dateTime={dateValue}><strong>{date}</strong><span>{weekday}</span></time>
       </header>
       {loadError && <p className="error-banner" role="alert">工具配置加载失败：{loadError}</p>}
-      {documentReminderError && <p className="error-banner" role="status">暂时无法读取证件到期信息，请打开证件夹检查。</p>}
+      {queue.unavailable.length > 0 && <p className="error-banner" role="status">部分待办暂时无法读取（{queue.unavailable.join("、")}），以下仅统计已加载的事项。</p>}
       <div className="home-dashboard">
         <section className="home-queue" aria-labelledby="home-queue-title">
           <header className="home-queue-header">
@@ -70,19 +61,31 @@ export function HomeView({ tools, loadError, documentSummary, documentReminderEr
           </header>
           {overview.length > 0 ? (
             <ul className="home-rows">
-              {overview.map(({ href, tone, label, count }) => (
+              {overview.map(({ href, tone, label, count, items }, index) => (
                 <li key={label}>
-                  <Link href={href}>
-                    <span className="home-task-dot" data-tone={tone} aria-hidden="true" />
-                    <span>{label}</span>
-                    <strong>{count}</strong>
-                    <span className="home-chevron" aria-hidden="true">›</span>
-                  </Link>
+                  <details open={index === 0}>
+                    <summary>
+                      <span className="home-task-dot" data-tone={tone} aria-hidden="true" />
+                      <span>{label}</span>
+                      <strong>{count}</strong>
+                      <span className="home-chevron" aria-hidden="true">›</span>
+                    </summary>
+                    <div className="home-task-list">
+                      {items.map((item, i) => (
+                        <Link href={item.href} prefetch={false} key={`${item.href}-${i}`}>
+                          <span>{item.title}</span><span>{item.when}</span>
+                        </Link>
+                      ))}
+                      <Link className="home-group-link" href={href} prefetch={false}>
+                        {count > items.length ? `已列出前 ${items.length} 项，前往处理` : '进入模块'} ↗
+                      </Link>
+                    </div>
+                  </details>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="home-empty">当前没有待处理事项。</p>
+            <p className="home-empty">{queue.unavailable.length ? '已加载的模块暂无待办。' : '当前没有待处理事项。'}</p>
           )}
         </section>
         {activity.length > 0 && (

@@ -1,4 +1,5 @@
-import { FundingError, FundingStore, type Collection } from "./store";
+import { checkedRange, FundingError, FundingStore, type Collection } from "./store";
+import { fundingTime } from "./dates";
 import { fundingOpenApi } from "./openapi";
 const collections = new Set(["accounts", "batches", "transfers", "goals"]);
 export async function fundingRequest(
@@ -47,23 +48,34 @@ export async function fundingRequest(
     const store = new FundingStore();
     if (request.method === "GET" && !id && resource === "summary")
       return Response.json(store.summary());
-    if (request.method === "GET" && !id && resource === "changes")
-      return Response.json(
-        store.changes(
-          Number(new URL(request.url).searchParams.get("after") ?? "0"),
-        ),
-      );
+    if (request.method === "GET" && !id && resource === "changes") {
+      const query = new URL(request.url).searchParams;
+      const order = query.get("order") ?? (query.has("before") ? "desc" : "asc");
+      if ((order !== "desc" && order !== "asc") ||
+          query.has(order === "desc" ? "after" : "before"))
+        throw new FundingError("use after with asc or before with desc");
+      const integer = (key: string, fallback: number) => {
+        const raw = query.get(key);
+        if (raw === null) return fallback;
+        if (!/^\d+$/.test(raw)) throw new FundingError(`invalid ${key}`);
+        return Number(raw);
+      };
+      return Response.json(store.changes(
+        integer("after", 0), integer("limit", 1000),
+        order === "desc" ? integer("before", Number.MAX_SAFE_INTEGER) : undefined,
+      ));
+    }
     if (!collections.has(resource)) throw new FundingError("not found", 404);
     const collection = resource as Collection;
     if (request.method === "GET" && !action) {
       if (id)
         return Response.json(
           collection === "batches"
-            ? (store.batches().find((b) => b.id === id) ??
-                store.get(collection, id))
+            ? store.batch(id)
             : store.get(collection, id),
         );
       const query = new URL(request.url).searchParams;
+      const { start, end } = checkedRange(query.get("startDate"), query.get("endDate"));
       const records =
         collection === "batches" ? store.batches() : store.list(collection);
       return Response.json(
@@ -87,14 +99,9 @@ export async function fundingRequest(
             )
               return false;
           }
-          const when = String(
-            r.confirmedAt || r.occurredAt || r.createdAt,
-          ).slice(0, 10);
-          if (query.get("startDate") && when < query.get("startDate")!)
-            return false;
-          if (query.get("endDate") && when > query.get("endDate")!)
-            return false;
-          return true;
+          if (start === -Infinity && end === Infinity) return true;
+          const when = fundingTime(String(r.confirmedAt || r.occurredAt || r.createdAt));
+          return when >= start && when <= end;
         }),
       );
     }

@@ -12,7 +12,7 @@ const verification = {
 };
 const date = {
   type: "string",
-  description: "Valid YYYY-MM-DD or ISO timestamp with timezone.",
+  description: "YYYY-MM-DD in Asia/Shanghai or an exact ISO timestamp with timezone. A date alone denotes midnight, or the last millisecond of that day for endDate.",
 };
 const allocation = {
   type: "object",
@@ -74,8 +74,8 @@ const goal = {
   currency: string,
   amount: money,
   floorAmount: { ...money, type: ["string", "null"] },
-  startDate: nullable,
-  endDate: nullable,
+  startDate: { ...date, ...nullable },
+  endDate: { ...date, ...nullable },
   note: string,
 };
 const schemas = {
@@ -199,9 +199,9 @@ for (const c of collections) {
       ].map((name) => ({
         name,
         in: "query",
-        schema: string,
+        schema: name.endsWith("Date") ? date : string,
         description:
-          "Optional filter on applicable collection fields. Dates filter arrival date, otherwise initiation date.",
+          "Optional filter on applicable collection fields. Inclusive date bounds use arrival, then initiation, then creation time.",
       })),
       responses: response({ type: "array", items: schema }),
     },
@@ -287,9 +287,12 @@ paths["/summary"] = {
 paths["/changes"] = {
   get: {
     description:
-      "Ascending audit records with source, before and data (after). Maximum 1000; continue with after=last sequence.",
+      "Audit records with source, before and data. Ascending by default with exclusive after. Use order=desc for the newest records, then before=last sequence for older pages. before implies desc. Do not combine cursors.",
     parameters: [
       { name: "after", in: "query", schema: { type: "integer", minimum: 0 } },
+      { name: "before", in: "query", schema: { type: "integer", minimum: 0 } },
+      { name: "order", in: "query", schema: { enum: ["asc", "desc"] } },
+      { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 1000, default: 1000 } },
     ],
     responses: response({ type: "array", items: { type: "object" } }),
   },

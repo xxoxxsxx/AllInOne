@@ -55,4 +55,6 @@ jobs:
       - name: 单元测试
         run: pnpm test
       - name: 类型检查与构建
-        run: pnpm build
+        run: DATA_DIR="$(mktemp -d)" DISABLE_SCHEDULER=1 pnpm build
+      - name: 检查 standalone 产物
+        run: node scripts/check-standalone.mjs

@@ -179,6 +179,50 @@ test("failed delivery retries twice then sends one admin alert", async () => {
   assert.match(listFireLog(db, schedule().id)[1]!.detail, /重试耗尽/);
 });
 
+test("重试成功、补发或部分送达后停止重试，渠道不可用时保留任务", async () => {
+  for (const action of ["sent", "partial", "catchup"]) {
+    const db = openRemindersDB();
+    try {
+      const { id } = createOnce(db, action === "catchup" ? T0 - HOUR : T0);
+      const channelsConfig = async () => twoChannelConfig();
+      const fail = spySender({ Bark: "失败", 飞书: "失败" });
+      await runRemindersTick({ db, channelsConfig, nowMs: T0, channelSender: fail.sender });
+      await runRemindersTick({ db, channelsConfig: async () => null, nowMs: T0 + MIN });
+      assert.equal(getReminder(db, id)!.schedules[0].retryCount, 1);
+      const success = spySender({ 飞书: action === "partial" ? "失败" : "成功" });
+      const tick = (offset: number) => runRemindersTick({ db, channelsConfig, nowMs: T0 + offset, channelSender: success.sender });
+      const reports = await Promise.all([tick(MIN), tick(MIN)]);
+      assert.deepEqual(reports.flatMap(r => r.dispatches.map(d => d.action)), [action]);
+      const s = getReminder(db, id)!.schedules[0];
+      assert.deepEqual([s.retryCount, s.retryAt, s.retryScheduledAt, s.retryCatchup], [0, null, null, false]);
+      await tick(90_000);
+      // 模拟旧版本重试成功后残留的状态，升级后不能再发一次。
+      db.prepare("UPDATE reminder_schedules SET retry_count=1, retry_at=at, retry_scheduled_at=at WHERE id=?").run(s.id);
+      await tick(120_000);
+      assert.equal(getReminder(db, id)!.schedules[0].retryAt, null);
+      assert.equal(success.calls.length, 2);
+    } finally { db.close(); }
+  }
+});
+
+test("短间隔周期和上一轮重试同时到期时，新槽位不会覆盖重试", async () => {
+  const db = openRemindersDB();
+  try {
+    createReminder(db, { text: "周期", schedules: [{ kind: "interval", startAt: new Date(T0), intervalSeconds: 60, total: 2 }] }, T0);
+    const channelsConfig = async () => twoChannelConfig();
+    const fail = spySender({ Bark: "失败", 飞书: "失败" });
+    const first = { db, channelsConfig, nowMs: T0, channelSender: fail.sender };
+    await Promise.all([runRemindersTick(first), runRemindersTick(first)]);
+    assert.equal(fail.calls.length, 2);
+    const ok = spySender();
+    for (const delta of [MIN, MIN + 30_000, MIN * 2]) {
+      await runRemindersTick({ db, channelsConfig, nowMs: T0 + delta, channelSender: ok.sender });
+    }
+    assert.equal(ok.calls.length, 4);
+    assert.deepEqual(listFireLog(db).map(l => l.scheduledAt), [T0 + MIN, T0, T0].map(ms => new Date(ms).toISOString()));
+  } finally { db.close(); }
+});
+
 test("cron schedule fires via tick with catchup and recomputes next_at", async () => {
   const db = openRemindersDB();
   // 创建于 09:00:30，next_at 解析为 09:05；tick 设为 09:07 → 以 [补发] 投递并跳至 09:10。

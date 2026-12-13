@@ -12,11 +12,11 @@ export function VoidShipmentButton({ event }: {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState("");
 
   return (
     <>
-      <button type="button" disabled={done} onClick={() => { setError(""); dialog.current?.showModal(); }}
+      <button type="button" disabled={!!done} onClick={() => { setError(""); dialog.current?.showModal(); }}
         className="inline-flex h-10 items-center justify-center rounded-2xl border border-rose-300 px-4 text-sm text-rose-700 disabled:opacity-50">
         {done ? "已作废 CDK" : "作废 CDK"}
       </button>
@@ -30,7 +30,7 @@ export function VoidShipmentButton({ event }: {
             try {
               const result = await voidShipmentAction(data);
               if (result.error) { setError(result.error); return; }
-              setDone(true);
+              setDone(`已记录作废，原账目保留。${result.message ?? ""}`);
               dialog.current?.close();
               router.refresh();
             } catch {
@@ -48,6 +48,10 @@ export function VoidShipmentButton({ event }: {
           <label className="mt-4 block text-sm">备注（选填）
             <textarea name="note" rows={3} disabled={pending} className="mt-2 w-full rounded-xl border border-border bg-white p-3" />
           </label>
+          <label className="mt-4 flex items-center gap-2 text-sm">
+            <input type="checkbox" name="cancelReminders" value="1" disabled={pending} />
+            取消原出货未发送的充值提醒（暂停并保留记录，跳过手动调整的提醒）
+          </label>
           {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
           <div className="mt-5 flex justify-end gap-3">
             <button type="button" disabled={pending} onClick={() => dialog.current?.close()} className="rounded-2xl border border-border px-4 py-3 disabled:opacity-50">取消</button>
@@ -55,7 +59,7 @@ export function VoidShipmentButton({ event }: {
           </div>
         </form>
       </dialog>
-      {done ? <span role="status" className="text-xs text-muted">已记录作废，原账目保留。</span> : null}
+      {done ? <span role="status" className="text-xs text-muted">{done}</span> : null}
     </>
   );
 }

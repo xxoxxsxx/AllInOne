@@ -29,10 +29,10 @@ COPY --from=deps /app/package.json ./package.json
 # buildx 的层缓存直接复用整层，无需重复执行 next build。
 COPY next.config.ts tsconfig.json next-env.d.ts postcss.config.mjs ./
 COPY public ./public
-COPY config ./config
+COPY --chmod=644 config/tools.json config/categories.json ./config/
 COPY src ./src
-COPY scripts ./scripts
-RUN corepack enable && pnpm run build
+COPY scripts/check-standalone.mjs ./scripts/
+RUN corepack enable && DATA_DIR="$(mktemp -d)" pnpm run build && node scripts/check-standalone.mjs
 
 # ---- 运行（目标平台）----
 FROM node:22-bookworm-slim AS runner
@@ -45,10 +45,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORTAL_CONFIG_DIR=/app/config
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-# Frame Lab 是 public/framelab 静态资源；standalone 不含 public，必须单独复制。
-COPY --from=builder /app/public ./public
-# 工具目录配置随镜像发布（更新工具清单 = 发布新镜像）。
-COPY --from=builder /app/config ./config
+# 工具配置已由 standalone 显式包含，静态工具和共享资源单独复制。
+COPY --from=builder --chown=1000:1000 /app/public ./public
 # 用目标平台的 better-sqlite3（含正确架构二进制 + bindings）替换追踪进来的版本，
 # 然后当场 require + 建内存库验证：缺东西让构建失败，而不是部署后 500。
 COPY --from=sqlite /sqlite/node_modules/better-sqlite3 /pkg/better-sqlite3

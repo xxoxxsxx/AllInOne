@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { getFundingDB } from "./db";
+import { dateRange, fundingTime } from "./dates";
 import type {
   Account,
   Batch,
@@ -72,18 +73,18 @@ function date(value: unknown): string {
 function nullableDate(value: unknown): string | null {
   return value == null || value === "" ? null : date(value);
 }
+export function checkedRange(startDate: string | null, endDate: string | null) {
+  const range = dateRange(nullableDate(startDate), nullableDate(endDate));
+  if (range.start > range.end) fail("startDate must precede endDate");
+  return range;
+}
 function goalWindow(input: {
   startDate: string | null;
   endDate: string | null;
   floorAmount: string | null;
   amount: string;
 }) {
-  if (
-    input.startDate &&
-    input.endDate &&
-    Date.parse(input.startDate) > Date.parse(input.endDate)
-  )
-    fail("goal startDate must precede endDate");
+  checkedRange(input.startDate, input.endDate);
   if (input.floorAmount && BigInt(input.floorAmount) > BigInt(input.amount))
     fail("floorAmount exceeds goal amount");
 }
@@ -101,6 +102,28 @@ function canonical(value: unknown): string {
       .join(",")}}`;
   return JSON.stringify(value);
 }
+type Usage = { allocated: Map<string, bigint>; arrivals: Set<string> };
+function available(batch: Batch, usage: Usage) {
+  return batch.voided ? 0n : BigInt(batch.amount) - (usage.allocated.get(batch.id) ?? 0n);
+}
+
+// Each account/currency and currency-wide series is sorted once. Overlapping
+// goals then need only two lookups, even when they share the same deposits.
+type Receipt = { time: number; amount: bigint };
+function cumulative(series: Receipt[]) {
+  series.sort((a, b) => a.time - b.time);
+  for (let i = 1; i < series.length; i++) series[i].amount += series[i - 1].amount;
+}
+function receivedThrough(series: Receipt[], time: number) {
+  let low = 0, high = series.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (series[mid].time <= time) low = mid + 1;
+    else high = mid;
+  }
+  return series[low - 1]?.amount ?? 0n;
+}
+
 export class FundingStore {
   db: Database.Database;
   private operationSource = "api";
@@ -157,15 +180,19 @@ export class FundingStore {
       );
     return value;
   }
-  changes(after = 0): Change[] {
-    if (!Number.isSafeInteger(after) || after < 0)
+  changes(after = 0, limit = 1000, before?: number): Change[] {
+    if (!Number.isSafeInteger(after) || after < 0 ||
+        (before !== undefined && (!Number.isSafeInteger(before) || before < 0)))
       fail("invalid changes cursor");
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+      fail("changes limit must be between 1 and 1000");
     return (
       this.db
-        .prepare(
-          "SELECT * FROM funding_changes WHERE sequence>? ORDER BY sequence LIMIT 1000",
+        .prepare(before === undefined
+          ? "SELECT * FROM funding_changes WHERE sequence>? ORDER BY sequence LIMIT ?"
+          : "SELECT * FROM funding_changes WHERE sequence<? ORDER BY sequence DESC LIMIT ?",
         )
-        .all(after) as {
+        .all(before ?? after, limit) as {
         sequence: number;
         entity: Collection;
         entity_id: string;
@@ -195,19 +222,26 @@ export class FundingStore {
     if (a.archived) fail("account is archived", 409);
     return a;
   }
-  private available(batch: Batch): bigint {
-    if (batch.voided) return BigInt(0);
-    let remaining = BigInt(batch.amount);
-    for (const t of this.list("transfers"))
-      if (t.status !== "void")
-        for (const a of t.allocations)
-          if (a.batchId === batch.id) remaining -= BigInt(a.amount);
-    return remaining;
+  private usage(visit?: (transfer: Transfer) => void, excludeId?: string): Usage {
+    const allocated = new Map<string, bigint>();
+    const arrivals = new Set<string>();
+    for (const t of this.list("transfers")) {
+      if (t.status === "void" || t.id === excludeId) continue;
+      if (t.resultBatchId) arrivals.add(t.resultBatchId);
+      for (const a of t.allocations)
+        allocated.set(a.batchId, (allocated.get(a.batchId) ?? 0n) + BigInt(a.amount));
+      visit?.(t);
+    }
+    return { allocated, arrivals };
   }
-  batches(): Batch[] {
+  batch(id: string): Batch {
+    const b = this.get("batches", id);
+    return { ...b, availableAmount: String(available(b, this.usage())) };
+  }
+  batches(usage = this.usage()): Batch[] {
     return this.list("batches").map((b) => ({
       ...b,
-      availableAmount: this.available(b).toString(),
+      availableAmount: String(available(b, usage)),
     }));
   }
   private createBatch(input: Input, action = "created"): Batch {
@@ -242,6 +276,7 @@ export class FundingStore {
   private createTransfer(
     input: Input,
     previous?: Transfer,
+    usage?: Usage,
   ): Transfer {
     const kind = input.kind as Transfer["kind"];
     if (!["bank", "broker", "exchange", "withdrawal"].includes(kind))
@@ -291,7 +326,8 @@ export class FundingStore {
         n = money(a.amount);
       if (b.voided || b.accountId !== from?.id || b.currency !== cur)
         fail("allocation account or currency mismatch");
-      if (BigInt(n) > this.available(b))
+      usage ??= this.usage();
+      if (BigInt(n) > available(b, usage))
         fail("allocation exceeds available batch funds", 409);
       total += BigInt(n);
       allocations.push({ batchId, amount: n });
@@ -352,12 +388,12 @@ export class FundingStore {
     ).get(broker ? 1 : 0) as { last: number };
     return last + 1;
   }
-  private voidTransfer(id: string, input: Input): Transfer {
+  private voidTransfer(id: string, input: Input, usage?: Usage): Transfer {
     const t = this.get("transfers", id);
     if (t.status === "void") fail("transfer already void", 409);
     if (t.resultBatchId) {
       const b = this.get("batches", t.resultBatchId);
-      if (this.available(b) !== BigInt(b.amount))
+      if (available(b, usage ?? this.usage()) !== BigInt(b.amount))
         fail(
           "destination funds have been allocated; void downstream transfers first",
           409,
@@ -548,8 +584,9 @@ export class FundingStore {
         }
         if (action === "void") return this.voidTransfer(id, input);
         if (action === "correct") {
-          const previous = this.voidTransfer(id, {});
-          return this.createTransfer(input, previous);
+          const usage = this.usage(undefined, id);
+          const previous = this.voidTransfer(id, {}, usage);
+          return this.createTransfer(input, previous, usage);
         }
         if (action === "remittance") {
           const t = this.get("transfers", id);
@@ -613,13 +650,10 @@ export class FundingStore {
           return this.save("batches", b, "verified");
         }
         if (action === "void") {
-          if (
-            this.list("transfers").some(
-              (t) => t.resultBatchId === id && t.status !== "void",
-            )
-          )
+          const usage = this.usage();
+          if (usage.arrivals.has(id))
             fail("void the originating transfer instead", 409);
-          if (this.available(b) !== BigInt(b.amount))
+          if (available(b, usage) !== BigInt(b.amount))
             fail("batch has allocated funds", 409);
           b.voided = true;
           b.availableAmount = "0";
@@ -642,6 +676,7 @@ export class FundingStore {
         brokerConfirmed: bigint;
         inTransit: bigint;
         goalAmount: bigint;
+        remainingAmount: bigint;
       }
     >();
     const accountTotals = new Map<
@@ -660,6 +695,7 @@ export class FundingStore {
           brokerConfirmed: BigInt(0),
           inTransit: BigInt(0),
           goalAmount: BigInt(0),
+          remainingAmount: 0n,
         });
       return currencies.get(c)!;
     };
@@ -674,14 +710,11 @@ export class FundingStore {
         });
       return accountTotals.get(key)!;
     };
-    for (const b of this.batches())
-      if (!b.voided) {
-        bucket(b.currency).bankAvailable += BigInt(b.availableAmount);
-        account(b.accountId, b.currency).availableAmount += BigInt(
-          b.availableAmount,
-        );
-      }
-    for (const t of this.list("transfers")) {
+    const targets = this.list("goals");
+    const receipts = new Map<string, Receipt[]>();
+    const scope = (currency: string, id: string | null) => `${currency}:${id ?? ""}`;
+    for (const g of targets) receipts.set(scope(g.currency, g.accountId), []);
+    const usage = this.usage((t) => {
       if (t.status === "pending")
         bucket(t.receivedCurrency).inTransit += BigInt(t.receivedAmount);
       if (t.status === "confirmed" && t.kind === "broker") {
@@ -689,36 +722,28 @@ export class FundingStore {
         account(t.toAccountId!, t.receivedCurrency).confirmedAmount += BigInt(
           t.receivedAmount,
         );
+        const time = fundingTime(t.confirmedAt ?? t.occurredAt);
+        for (const id of [null, t.toAccountId])
+          receipts.get(scope(t.receivedCurrency, id))?.push({ time, amount: BigInt(t.receivedAmount) });
       }
-    }
-    for (const g of this.list("goals"))
+    });
+    for (const b of this.batches(usage))
+      if (!b.voided) {
+        bucket(b.currency).bankAvailable += BigInt(b.availableAmount);
+        account(b.accountId, b.currency).availableAmount += BigInt(b.availableAmount);
+      }
+    for (const series of receipts.values()) cumulative(series);
+    const goals = targets.map((g) => {
+      const series = receipts.get(scope(g.currency, g.accountId))!;
+      const { start, end } = dateRange(g.startDate, g.endDate);
+      const actual = receivedThrough(series, end) - receivedThrough(series, start - 1);
+      const remaining = actual < BigInt(g.amount) ? BigInt(g.amount) - actual : 0n;
       bucket(g.currency).goalAmount += BigInt(g.amount);
-    const goals = this.list("goals").map((g) => {
-      let actual = BigInt(0);
-      for (const t of this.list("transfers")) {
-        const when = Date.parse(t.confirmedAt ?? t.occurredAt);
-        const end =
-          g.endDate && /^\d{4}-\d{2}-\d{2}$/.test(g.endDate)
-            ? Date.parse(g.endDate) + 86400000 - 1
-            : g.endDate
-              ? Date.parse(g.endDate)
-              : null;
-        if (
-          t.status === "confirmed" &&
-          t.kind === "broker" &&
-          t.receivedCurrency === g.currency &&
-          (!g.accountId || t.toAccountId === g.accountId) &&
-          (!g.startDate || when >= Date.parse(g.startDate)) &&
-          (end === null || when <= end)
-        )
-          actual += BigInt(t.receivedAmount);
-      }
+      bucket(g.currency).remainingAmount += remaining;
       return {
         ...g,
         actualAmount: String(actual),
-        remainingAmount: String(
-          actual < BigInt(g.amount) ? BigInt(g.amount) - actual : BigInt(0),
-        ),
+        remainingAmount: String(remaining),
         floorReached: g.floorAmount === null || actual >= BigInt(g.floorAmount),
         achieved: actual >= BigInt(g.amount),
       };
@@ -733,11 +758,7 @@ export class FundingStore {
           brokerConfirmed: String(b.brokerConfirmed),
           inTransit: String(b.inTransit),
           goalAmount: String(b.goalAmount),
-          remainingAmount: String(
-            goals
-              .filter((g) => g.currency === currency)
-              .reduce((sum, g) => sum + BigInt(g.remainingAmount), BigInt(0)),
-          ),
+          remainingAmount: String(b.remainingAmount),
         })),
       accounts: [...accountTotals.values()].map((a) => ({
         ...a,

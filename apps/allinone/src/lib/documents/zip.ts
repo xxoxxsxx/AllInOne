@@ -75,12 +75,16 @@ function checkEntryName(name: string): void {
  * 空数组产出仅含 EOCD 的合法空归档。任何超限/非法输入抛 Error。
  */
 export function buildZip(entries: readonly ZipEntry[]): Buffer {
+  return Buffer.concat(Array.from(zipChunks(entries)));
+}
+
+/** 按条目产出本地头与文件字节，仅集中目录保留至归档末尾。 */
+export function* zipChunks(entries: readonly ZipEntry[]): Generator<Buffer> {
   if (!Array.isArray(entries)) throw new Error("ZIP 条目列表必须是数组");
   if (entries.length > MAX_ENTRIES) {
     throw new Error(`ZIP 不支持超过 ${MAX_ENTRIES} 个条目（${entries.length} 个，未实现 ZIP64）`);
   }
   const seen = new Set<string>();
-  const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0; // 下一个本地头的起始偏移
 
@@ -130,7 +134,8 @@ export function buildZip(entries: readonly ZipEntry[]): Buffer {
     local.writeUInt16LE(nameBytes.length, 26);
     local.writeUInt16LE(0, 28); // extra 字段长度
     nameBytes.copy(local, 30);
-    locals.push(local, dataView(raw)); // 本地头 + 条目数据（原样字节，不复制）
+    yield local;
+    yield dataView(raw);
 
     const central = Buffer.alloc(46 + nameBytes.length);
     central.writeUInt32LE(CENTRAL_HEADER_SIG, 0);
@@ -169,5 +174,6 @@ export function buildZip(entries: readonly ZipEntry[]): Buffer {
   eocd.writeUInt32LE(centralSize, 12);
   eocd.writeUInt32LE(offset, 16); // 集中目录起始偏移
   eocd.writeUInt16LE(0, 20); // 注释长度
-  return Buffer.concat([...locals, ...centrals, eocd]);
+  yield* centrals;
+  yield eocd;
 }

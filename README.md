@@ -4,7 +4,7 @@
 
 **一个镜像，装下你的整个工具间。**
 
-个人自托管工具箱 · Next.js 16 单应用 · SQLite 单文件 · 数据始终在你手里
+个人自托管工具箱 · Next.js 16 单应用 · 分模块 SQLite · 数据始终在你手里
 
 [![CI](https://github.com/xxoxxsxx/AllInOne/actions/workflows/ci.yml/badge.svg)](https://github.com/xxoxxsxx/AllInOne/actions/workflows/ci.yml)
 [![Release](https://github.com/xxoxxsxx/AllInOne/actions/workflows/release.yml/badge.svg)](https://github.com/xxoxxsxx/AllInOne/actions/workflows/release.yml)
@@ -21,7 +21,7 @@
 
 ## 📖 这是什么
 
-AllInOne 是一套**跑在自己 NAS 上的个人工具网站**：门户、业务台账、行情提醒、旅行规划、证件管理，以及一批纯本地运行的影像小工具，全部住进**同一个 Next.js 应用、同一个 Docker 容器、同一个 SQLite 文件**。
+AllInOne 是一套**跑在自己 NAS 上的个人工具网站**：门户、业务台账、行情提醒、旅行规划、证件管理，以及一批纯本地运行的影像小工具，全部住进**同一个 Next.js 应用、同一个 Docker 容器、同一个数据卷**。
 
 它前身是三个独立服务、三份镜像、一套网关路由——子路径转发曾是所有诡异 bug 的来源。v2 推倒重来：**一个镜像发布，以后加工具只用一种技术栈**，网关、basePath、外部数据库全部消失。
 
@@ -31,8 +31,10 @@ AllInOne 是一套**跑在自己 NAS 上的个人工具网站**：门户、业�
 
 | 工具 | 入口 | 一句话介绍 |
 |---|---|---|
-| 🧭 **门户** | `/` | 分类侧边栏 · 右侧工作区 · 全局搜索 · 收藏与最近使用 · 状态页 |
-| 🗂 **CDK 台账** | `/ledger` | CDK 发货、代发、作废与换新，每一笔都有账可查 |
+| 🧭 **门户** | `/` | 分类侧边栏、跨模块待办、直达记录、搜索、收藏与后台任务状态 |
+| ⏰ **提醒事项** | `/reminders` | 单次、间隔和 cron 提醒，按今天、未来 7 天或推送异常筛选 |
+| 🎞 **胶卷日志** | `/filmlog` | 追踪库存、拍摄、送洗及冲扫记录 |
+| 🗂 **CDK 台账** | `/ledger` | 发货、代发、作废与换新，按未来 7 天或 30 天查看兑换提醒 |
 | 💰 **券商入金** | `/funding` | 银行资金路径、分批入金、来源核实、分币种目标与内网 API |
 | 📈 **股票提醒** | `/stocks` | 档位触价监控，Bark / 飞书 / Telegram 多渠道推送，支持 HTTP 与 SOCKS5 代理 |
 | 🗺 **旅行攻略** | `/travel` | 按天安排地点、地图标注、照片与各平台攻略链接一页收齐 |
@@ -45,13 +47,15 @@ AllInOne 是一套**跑在自己 NAS 上的个人工具网站**：门户、业�
 
 - **📦 一个镜像交付** — `docker compose pull` 即完成升级；`linux/amd64` + `arm64` 双架构，x86 主机与 Apple Silicon / ARM 盒子通吃。
 - **🎨 媒体工具纯本地** — Frame Lab、摄影拼图、二维码的照片处理全部发生在你的浏览器里，**没有上传请求**，隐私不是承诺而是架构。
-- **💾 备份 = 复制一个目录** — 所有状态（含调度进度）都在 `/data` 卷的 SQLite（WAL 模式）里，没有外部数据库依赖。
+- **💾 NAS 自动备份** — 在线快照包含 SQLite 已提交的 WAL 数据和附件，每次在隔离目录恢复并校验后才发布。详见[备份与恢复](#nas-备份与恢复)。
 - **⏰ 应用内调度** — 行情轮询与到期提醒随进程启动注册，重启后行为可预期：断线期间不补跑、不轰炸。
 - **💰 金额绝不用浮点** — 台账金额全程十进制字符串 + 整数分计算，账目分毫不差。
 - **🧪 测试护城** — 230+ 纯 Node 单元测试覆盖台账、行情调度、证件备份与工具模块，`pnpm test` 秒级跑完。
 - **🔌 按类别加工具** — 新建 `src/app/<id>/`（或纯静态 `public/<id>/`），在 `config/tools.json` 登记一行，侧边栏自动收录。
 
 ## 🚀 快速开始
+
+服务默认监听主机所有网络接口，适合可信内网。请勿直接映射到公网。远程访问建议通过 VPN 并用防火墙限制来源，或使用带身份验证的反向代理。使用同机反向代理时，可在 `deploy/.env` 设置 `ALLINONE_BIND_IP=127.0.0.1`，由代理转发至 `http://127.0.0.1:36889`，保留原始 Host。首次部署前按下方说明创建并授权数据和备份目录。
 
 ```bash
 git clone https://github.com/xxoxxsxx/AllInOne.git
@@ -66,7 +70,45 @@ docker compose pull && docker compose up -d
 docker pull ghcr.io/xxoxxsxx/allinone:main
 ```
 
-数据保存在 `/data` 卷（SQLite），健康检查内置 `GET /api/health`。如需用脚本调用券商入金、提醒事项、股票配置或下载模块备份，见 [HTTP API 调用说明](API.md)。推送应用代码到 `main` 后，Actions 会自动构建并发布新镜像，NAS 上 `compose pull` 一下就完成更新。
+数据保存在 `/data` 卷（SQLite），存活探针为 `GET /api/health`。打开 `/status` 或读取 `/api/tools/status` 可查看数据库读写检查和后台任务最近一次检查结果。如需用脚本调用券商入金、提醒事项、股票配置或下载模块备份，见 [HTTP API 调用说明](API.md)。推送应用代码到 `main` 后，Actions 会自动构建并发布新镜像，NAS 上 `compose pull` 一下就完成更新。
+
+## NAS 备份与恢复
+
+Compose 将 `/volume3/docker/allinone/data` 和 `/volume3/docker/allinone/backups` 分别挂载为 `/data` 和 `/backups`。首次部署或升级前，请在 NAS 建好两个目录并授权容器用户 `1000:1000` 读写。可在 `deploy/.env` 中用 `ALLINONE_BACKUP_DIR` 改宿主机备份路径。两个目录必须相互独立，不能嵌套、使用链接或重复挂载同一目录。建议备份放在另一块磁盘，限制访问并另存异地副本。备份含证件、推送凭据等明文数据，运行时除保留的历史备份外需预留约两份全量数据的空间。
+
+| 环境变量 | 默认值与行为 |
+|---|---|
+| `BACKUP_DIR` | 容器内为 `/backups`。直接运行应用时未设置或留空即关闭自动备份 |
+| `BACKUP_INTERVAL_HOURS` | `24`，允许 1 至 8760 的整数。启动和每隔 15 分钟检查一次，无成功记录或已到期时执行 |
+| `BACKUP_KEEP` | `7`，允许 1 至 365 的整数。新备份成功后才清理带有本应用成功标记的旧备份 |
+| `DISABLE_SCHEDULER` | `0`，设为 `1` 会连同其他应用内调度器一起关闭 |
+
+单容器运行。所有模块的 `.db`、`.sqlite`、`.sqlite3` 逐库在线快照，包含已提交事务，跳过对应的 WAL、SHM 和回滚日志。其余普通文件按原路径流式复制，包括证件、行程照片、提醒、胶卷附件和配置。各库快照时间可能略有差异。恢复演练逐文件核对 SHA-256，执行 SQLite `integrity_check` 并检查四个模块的附件引用。遇到链接、缺失附件或校验失败时取消发布，下一轮检查重试。用 `docker compose logs allinone | grep -F '[backup]'` 查看结果。断电遗留的 `.pending-*` 目录不可恢复，停服确认后再手动清理。
+
+单独下载证件 ZIP 时，服务先把附件快照暂存到系统临时目录，再逐件输出。请为临时目录预留相当于附件总量的可用空间（最多 2 GiB）。
+
+### 从成功备份恢复
+
+在 NAS 的 `deploy` 目录执行。只选可信的 `allinone-时间戳-UUID` 成功目录，按实际路径修改下面两个变量。先停止服务，复制到全新目录并校验，再切换目录。保留原目录便于回滚，避免旧 WAL 与新快照混用。
+
+```bash
+set -eu
+base=/volume3/docker/allinone
+snapshot="$base/backups/替换为成功目录名"
+test "$(cat "$snapshot/SUCCESS")" = "$(basename "$snapshot")"
+docker compose stop allinone
+restore=$(mktemp -d "$base/restore.XXXXXXXX")
+cp -a "$snapshot/data" "$restore/data"
+(cd "$restore" && sha256sum -c "$snapshot/SHA256SUMS")
+chown -R 1000:1000 "$restore/data"
+if [ -d "$base/data" ]; then mv "$base/data" "$restore/original"; fi
+mv "$restore/data" "$base/data"
+echo "恢复工作目录 $restore"
+docker compose up -d allinone
+docker compose ps
+```
+
+确认容器健康，抽查各模块最新记录和附件。若需回滚，停服，将当前 `data` 移至另一空闲路径，再把上面工作目录里的 `original` 移回 `$base/data` 后启动。校验失败时保持原数据目录不动，换另一份成功备份重试。
 
 ## 🏗 架构一览
 
@@ -80,7 +122,7 @@ ghcr.io/xxoxxsxx/allinone        ← 唯一镜像
     ├── /documents   证件夹
     └── /framelab /collage /qrlab   纯本地静态工具
          │
-/data   ┴── SQLite × N + 附件，备份整个目录即可
+/data   ┴── SQLite × N + 附件 → /backups 独立备份卷
 ```
 
 技术栈：TypeScript · Next.js 16 (App Router) · React 19 · Tailwind · better-sqlite3 · pnpm

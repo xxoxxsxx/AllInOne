@@ -1,6 +1,7 @@
 import { STATUS_LABEL } from "@/components/tool-actions";
 import { getStatuses } from "@/lib/health";
 import { loadCatalog } from "@/lib/tools";
+import { schedulerHealth } from "@/lib/scheduler-health";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const metadata = {
 function formatTime(iso: string | null): string {
   if (!iso) return "尚未检查";
   const time = new Date(iso);
-  return isNaN(time.getTime()) ? "尚未检查" : time.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return isNaN(time.getTime()) ? "尚未检查" : time.toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 export default async function StatusPage() {
@@ -36,6 +37,20 @@ export default async function StatusPage() {
         <h1>工具状态</h1>
         <p className="ui-subtitle">状态来自服务端定期检查，“可访问”仅表示检查目标通过，不代表业务功能或通知链路正常。</p>
       </header>
+      <section className="ui-panel">
+        <h2>后台任务</h2>
+        <p className="ui-subtitle">显示当前进程最近一次检查的结果和北京时间。连续三个检查周期没有更新会标为超时。</p>
+        <table aria-label="后台任务状态">
+          <thead><tr><th scope="col">任务</th><th scope="col">状态</th><th scope="col">最近检查</th></tr></thead>
+          <tbody>{schedulerHealth().map(row => (
+            <tr key={row.job}>
+              <td className="status-item-name">{row.label}</td>
+              <td className="status-label" data-state={row.failed ? 'unreachable' : 'ok'}>{row.result}</td>
+              <td className="status-item-detail">{formatTime(row.checkedAt)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </section>
       <div className="ui-panel">
         <table aria-label="各工具的服务状态">
           <thead><tr><th scope="col">工具</th><th scope="col">状态</th><th scope="col">最近检查</th></tr></thead>

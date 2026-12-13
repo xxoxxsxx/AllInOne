@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { businessDate as dateValue, businessDateTime } from "@/lib/funding/dates";
+import { indexTransfers } from "@/lib/funding/transfer-index";
+import ChangeHistory from "./change-history";
 import { showToast } from "@/components/action-toast";
 import { ToolIcon } from "@/components/tool-icon";
 import type {
@@ -9,7 +13,6 @@ import type {
   Transfer,
   Goal,
   Summary,
-  Change,
 } from "@/lib/funding/types";
 
 const API = "/api/funding/v1";
@@ -28,13 +31,7 @@ function requestKey() {
     b.toString(16).padStart(2, "0"),
   ).join("");
 }
-const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+const today = () => dateValue();
 function display(value: string = "0") {
   const n = BigInt(value);
   return `${(n / 100n).toLocaleString("zh-CN")}.${(n % 100n).toString().padStart(2, "0")}`;
@@ -88,24 +85,13 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   return data;
 }
 
-async function allChanges(): Promise<Change[]> {
-  const result: Change[] = [];
-  let after = 0;
-  for (;;) {
-    const page = await api<Change[]>(`/changes?after=${after}`);
-    result.push(...page);
-    if (page.length < 1000) return result;
-    after = page[page.length - 1].sequence;
-  }
-}
-function dateValue(value: string) {
-  if (!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(value));
+function setTab(tab: Tab, focus?: string, hash = "") {
+  const url = new URL(window.location.href);
+  url.searchParams.set("tab", tab);
+  if (focus) url.searchParams.set("focus", focus);
+  else url.searchParams.delete("focus");
+  url.hash = hash;
+  window.history.pushState(null, "", url);
 }
 
 export default function FundingClient() {
@@ -114,8 +100,11 @@ export default function FundingClient() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [changes, setChanges] = useState<Change[]>([]);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [revision, setRevision] = useState(0);
+  const search = useSearchParams();
+  const tab = tabs.find(([id]) => id === search.get("tab"))?.[0] ?? "overview";
+  const focus = tab === "transfers" || tab === "funds" ? search.get("focus") : null;
+  const focusedRow = useRef<HTMLTableRowElement>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -125,7 +114,8 @@ export default function FundingClient() {
   const [allocations, setAllocations] = useState<
     { batchId: string; amount: string }[]
   >([]);
-  const [filter, setFilter] = useState("");
+  const [selectedFilter, setFilter] = useState("");
+  const filter = focus ? "" : selectedFilter;
   const [idempotency, setIdempotency] = useState("");
   const bankFlow = form.kind === "bank" || form.kind === "exchange";
   const crossBorder = bankFlow && form.crossBorder === "true";
@@ -137,20 +127,19 @@ export default function FundingClient() {
     return () => dialog.close();
   }, []);
   const load = useCallback(async () => {
-    const [a, b, t, g, s, c] = await Promise.all([
+    const [a, b, t, g, s] = await Promise.all([
       api<Account[]>("/accounts"),
       api<Batch[]>("/batches"),
       api<Transfer[]>("/transfers"),
       api<Goal[]>("/goals"),
       api<Summary>("/summary"),
-      allChanges(),
     ]);
     setAccounts(a);
     setBatches(b);
     setTransfers(t);
     setGoals(g);
     setSummary(s);
-    setChanges(c);
+    setRevision((current) => current + 1);
   }, []);
   useEffect(() => {
     load()
@@ -356,7 +345,7 @@ export default function FundingClient() {
       ],
       ...transfers.map((t) => [
         transferNumber(t),
-        t.confirmedAt || t.occurredAt,
+        dateValue(t.confirmedAt || t.occurredAt),
         statusText[t.kind],
         accountName(t.fromAccountId),
         accountName(t.toAccountId),
@@ -527,9 +516,8 @@ export default function FundingClient() {
       </button>
     </div>
   );
-  const visibleTransfers = transfers.filter(
+  const visibleTransfers = tab !== "transfers" || !filter ? transfers : transfers.filter(
     (t) =>
-      !filter ||
       t.currency === filter ||
       t.receivedCurrency === filter ||
       t.status === filter ||
@@ -538,13 +526,24 @@ export default function FundingClient() {
   const pendingBatches = batches.filter(
     (b) => !b.voided && b.sourceStatus !== "verified",
   );
-  const pendingPaths = transfers.filter((transfer) => transfer.status !== "void" && (transfer.pathStatus !== "verified"
-    || (transfer.kind === "broker" && transfer.historical && !transfer.allocations.length)));
+  const { byBatch, deposits, remittances, pendingPaths, deposited } = useMemo(
+    () => indexTransfers(transfers), [transfers],
+  );
+  const batchNames = useMemo(() => new Map(batches.map((b) => [b.id, b.name])), [batches]);
+  useEffect(() => {
+    if (loading || !focus) return;
+    const row = focusedRow.current;
+    if (!row) return;
+    const details = row.querySelector("details");
+    if (details) details.open = true;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [loading, focus, tab, transfers, batches]);
   useEffect(() => {
     function revealReview() {
       if (loading || window.location.hash !== "#fund-review") return;
       if (tab !== "overview") {
-        setTab("overview");
+        setTab("overview", undefined, "#fund-review");
         return;
       }
       const panel = reviewPanel.current;
@@ -558,13 +557,6 @@ export default function FundingClient() {
     return () => window.removeEventListener("hashchange", revealReview);
   }, [loading, tab]);
 
-  const confirmed = transfers.filter((t) => t.status === "confirmed");
-  const deposits = confirmed.filter((t) => t.kind === "broker");
-  const remittances = confirmed.filter((t) => t.crossBorder);
-  const deposited = new Map<string, bigint>();
-  for (const t of deposits)
-    deposited.set(t.receivedCurrency,
-      (deposited.get(t.receivedCurrency) ?? 0n) + BigInt(t.receivedAmount));
   const reviewCount = pendingBatches.length + pendingPaths.length;
   const ledger = (title: string, id: string, rows: Transfer[], remittance = false) => {
     const day = (t: Transfer) => dateValue(remittance ? t.occurredAt : t.confirmedAt || t.occurredAt);
@@ -658,6 +650,9 @@ export default function FundingClient() {
         {loading && <p className="fund-empty" role="status">正在读取台账…</p>}
         {!loading && (
           <>
+          {focus && !(tab === "transfers" ? transfers : batches).some((item) => item.id === focus) && (
+            <p className="fund-muted" role="status">未找到链接指定的{tab === "transfers" ? "流水" : "资金批次"}，已显示全部记录。</p>
+          )}
           {tab === "overview" && (
             <>
               <section className="fund-snapshot" aria-label="台账摘要">
@@ -733,8 +728,8 @@ export default function FundingClient() {
                             />
                             <p className="fund-muted">
                               {g.accountId ? accountName(g.accountId) : "全部券商"}{" "}
-                              · {extra.startDate || "不限起始"} —{" "}
-                              {extra.endDate || "不限结束"}
+                              · {extra.startDate ? businessDateTime(extra.startDate) : "不限起始"} —{" "}
+                              {extra.endDate ? businessDateTime(extra.endDate) : "不限结束"}
                               <br />
                               底线 {display(floor.toString())} ·{" "}
                               {total >= floor
@@ -812,7 +807,7 @@ export default function FundingClient() {
                           style={{ marginBottom: 12 }}
                         >
                           <div>
-                            {t.occurredAt} · {accountName(t.toAccountId)} ·{" "}
+                            {dateValue(t.confirmedAt || t.occurredAt)} · {accountName(t.toAccountId)} ·{" "}
                             {display(t.receivedAmount)} {t.receivedCurrency}
                             <div className="fund-muted">
                               {t.historical && !t.allocations.length
@@ -822,7 +817,7 @@ export default function FundingClient() {
                           </div>
                           <button
                             onClick={() => {
-                              setTab("transfers");
+                              setTab("transfers", t.id);
                               setFilter("");
                             }}
                           >
@@ -844,7 +839,10 @@ export default function FundingClient() {
                     className="fund-filter"
                     aria-label="筛选流水"
                     value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    onChange={(e) => {
+                      if (focus) setTab("transfers");
+                      setFilter(e.target.value);
+                    }}
                   >
                     <option value="">全部流水</option>
                     <option>HKD</option>
@@ -876,9 +874,10 @@ export default function FundingClient() {
                   </thead>
                   <tbody>
                     {visibleTransfers.map((t) => (
-                      <tr key={t.id}>
+                      <tr key={t.id} ref={focus === t.id ? focusedRow : undefined}
+                        data-focused={focus === t.id || undefined} tabIndex={focus === t.id ? -1 : undefined}>
                         <td>
-                          {t.confirmedAt || t.occurredAt}
+                          {dateValue(t.confirmedAt || t.occurredAt)}
                           <small>{t.number && (t.kind === "broker" || t.crossBorder)
                             ? transferNumber(t) : statusText[t.kind]}</small>
                         </td>
@@ -893,14 +892,16 @@ export default function FundingClient() {
                             <small>
                               记录 ID：{t.id}
                               <br />
+                              发起（上海）：{businessDateTime(t.occurredAt)}
+                              <br />
+                              {t.confirmedAt && <>到账（上海）：{businessDateTime(t.confirmedAt)}<br /></>}
                               手续费：{display(t.feeAmount)} {t.currency}
                               <br />
-                              {t.allocations
-                                .map(
-                                  (a) =>
-                                    `${batches.find((b) => b.id === a.batchId)?.name || a.batchId}：${display(a.amount)} ${t.currency}`,
-                                )
-                                .join("；") || "尚未关联来源"}
+                              {t.allocations.length ? t.allocations.map((a) => (
+                                <a key={a.batchId} href={`/funding?tab=funds&focus=${encodeURIComponent(a.batchId)}`}>
+                                  {batchNames.get(a.batchId) || a.batchId}：{display(a.amount)} {t.currency}<br />
+                                </a>
+                              )) : "尚未关联来源"}
                             </small>
                           </details>
                         </td>
@@ -1049,30 +1050,29 @@ export default function FundingClient() {
                   </thead>
                   <tbody>
                     {batches.map((b) => (
-                      <tr key={b.id}>
+                      <tr key={b.id} ref={focus === b.id ? focusedRow : undefined}
+                        data-focused={focus === b.id || undefined} tabIndex={focus === b.id ? -1 : undefined}>
                         <td>
                           {b.name}
                           <small>
-                            {accountName(b.accountId)} · {b.occurredAt}
+                            {accountName(b.accountId)} · {dateValue(b.occurredAt)}
                             <br />
                             {b.note}
                           </small>
                           <details>
                             <summary>资金路径</summary>
-                            {transfers
-                              .filter(
-                                (t) =>
-                                  t.resultBatchId === b.id ||
-                                  t.allocations.some((a) => a.batchId === b.id),
-                              )
-                              .map((t) => (
-                                <small key={t.id}>
-                                  {t.occurredAt} {accountName(t.fromAccountId)}{" "}
+                            <small>批次 ID：{b.id}</small>
+                            <small>到账（上海）：{businessDateTime(b.occurredAt)}</small>
+                            {byBatch.get(b.id)?.map((t) => (
+                              <small key={t.id}>
+                                <a href={`/funding?tab=transfers&focus=${encodeURIComponent(t.id)}`}>
+                                  {dateValue(t.confirmedAt || t.occurredAt)} {accountName(t.fromAccountId)}{" "}
                                   → {accountName(t.toAccountId)} ·{" "}
                                   {display(t.receivedAmount)}{" "}
                                   {t.receivedCurrency} · {statusText[t.status]}
-                                </small>
-                              ))}
+                                </a>
+                              </small>
+                            ))}
                           </details>
                         </td>
                         <td>
@@ -1235,29 +1235,7 @@ export default function FundingClient() {
               </p>
             </>
           )}
-          {tab === "changes" && (
-            <section className="fund-card">
-              <h2>修改记录</h2>
-              <p className="fund-muted">
-                保存操作与数据快照，作废不会删除历史记录。
-              </p>
-              {[...changes].reverse().map((c) => (
-                <details key={c.sequence}>
-                  <summary>
-                    {c.at} · {c.entity} · {c.action} · {c.source}
-                  </summary>
-                  <pre className="fund-detail">
-                    {JSON.stringify(
-                      { before: c.before, after: c.data },
-                      null,
-                      2,
-                    )}
-                  </pre>
-                </details>
-              ))}
-              {!changes.length && <p className="fund-empty">暂无修改记录。</p>}
-            </section>
-          )}
+          {tab === "changes" && <ChangeHistory key={revision} />}
           </>
         )}
       </div>
