@@ -602,6 +602,14 @@
 .rem-list-header p { margin: 5px 0 0; color: var(--text-2); font-size: 13px; }
 .rem-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .rem-filters .rem-button { padding: 7px 13px; font-size: 13px; }
+.rem-groups { display: grid; gap: 32px; }
+.rem-group { min-width: 0; }
+.rem-group-heading { border-bottom: 1px solid var(--border); margin-bottom: 14px; padding-bottom: 12px; }
+.rem-group-heading h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.rem-group-heading h3 span { font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; }
+.rem-group-heading p { margin: 5px 0 0; color: var(--text-2); font-size: 12px; }
+.rem-group-done .rem-card { background: var(--surface-2); }
+.rem-group-done .rem-card-schedules { background: var(--surface); }
 .rem-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: stretch; }
 .rem-card { padding: 20px; gap: 14px; border-radius: 14px; }
 .rem-card-head { flex-wrap: wrap; }

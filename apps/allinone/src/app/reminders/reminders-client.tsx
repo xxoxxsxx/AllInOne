@@ -31,7 +31,7 @@ import {
 } from "./actions";
 
 export type ReminderStatus = "active" | "paused" | "done" | "missed" | "retry" | "failed";
-type View = "all" | "today" | "week" | "failed";
+type View = "all" | "today" | "week" | "failed" | "done";
 
 export type ScheduleCard = {
   id: number;
@@ -287,6 +287,15 @@ function ScheduleRowEditor({
 
 // —— 卡片 ——
 
+function isCompleted(card: ReminderCard): boolean {
+  return card.schedules.length > 0 && card.schedules.every((schedule) =>
+    !schedule.issue && !schedule.retryAt && !schedule.missedAt && (
+      (schedule.kind === "once" && schedule.sent >= 1) ||
+      (schedule.kind === "interval" && schedule.total !== null && schedule.sent >= schedule.total)
+    ),
+  );
+}
+
 function scheduleSummaryLines(s: ScheduleCard): string {
   if (s.retryAt) return `${KIND_LABELS[s.kind]} · 推送失败，${fmtLocal(s.retryAt)} 重试`;
   const issue = s.issue === 'failed' ? '投递失败' : '未完全送达';
@@ -330,10 +339,11 @@ function ReminderCardView({
   onTest: () => void;
   testFeedback: { ok: boolean; text: string } | null;
 }) {
+  const displayStatus = isCompleted(card) ? "done" : card.status === "done" && card.schedules.some(s => s.missedAt) ? "missed" : card.status;
   return (
     <article id={"reminder-" + card.id} className={`rem-card ${card.enabled ? "" : "is-paused"}`}>
       <div className="rem-card-head">
-        <span className={`rem-badge is-${card.status}`}>{STATUS_LABELS[card.status]}</span>
+        <span className={`rem-badge is-${displayStatus}`}>{STATUS_LABELS[displayStatus]}</span>
         <span className="rem-card-next">{card.nextAt ? `下次 ${fmtLocal(card.nextAt)}` : "无待触发"}</span>
       </div>
       <p className="rem-card-text">{card.text}</p>
@@ -610,6 +620,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   const totalPending = upcoming.length;
   const visible = ordered.filter(card => {
     if (view === 'all') return true;
+    if (view === 'done') return isCompleted(card);
     if (view === 'failed') return card.schedules.some(s => s.issue);
     if (!card.enabled) return false;
     return card.schedules.some(s => {
@@ -620,6 +631,10 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
       return time < dayEnd + (view === 'week' ? 6 * 86400000 : 0) && (s.kind !== 'once' || !!s.retryAt || time >= Date.now() - 86400000);
     });
   });
+  const groups = [
+    { key: "pending", title: "待处理", description: "待触发、已暂停或需要关注的提醒", cards: visible.filter(card => !isCompleted(card)) },
+    { key: "done", title: "已完成", description: "所有计划均已完成的提醒", cards: visible.filter(isCompleted) },
+  ].filter(group => group.cards.length > 0);
 
   return (
     <div className="rem-root">
@@ -739,29 +754,38 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
           <div className="rem-list-header">
             <div><h2>我的提醒</h2><p>共 {visible.length} 条提醒</p></div>
             <div className="rem-filters" aria-label="筛选提醒">
-              {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常']] as const).map(([key, label]) => (
+              {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常'], ['done', '已完成']] as const).map(([key, label]) => (
                 <button type="button" key={key} aria-pressed={key === view} className={`rem-button ${key === view ? 'rem-button-primary' : 'rem-button-secondary'}`} onClick={() => setView(key)}>{label}</button>
               ))}
             </div>
           </div>
-          <div className="rem-list">
           {reminders.length === 0 ? (
             <p className="rem-empty">还没有提醒。点击「新建提醒」创建第一条：支持单次、间隔重复与 cron 定时，可附图片。推送前请先在<a href="/channels">全局推送渠道</a>配置 Bark / 飞书 / Telegram。</p>
-          ) : (
-            visible.length === 0 ? <p className="rem-empty">当前筛选下没有提醒。</p> : visible.map((card) => (
-              <ReminderCardView
-                key={card.id}
-                card={card}
-                busy={busy || busyId === card.id}
-                onEdit={() => openEdit(card)}
-                onToggle={() => toggle(card)}
-                onDelete={() => remove(card)}
-                onTest={() => test(card)}
-                testFeedback={testFeedback?.id === card.id ? { ok: testFeedback.ok, text: testFeedback.text } : null}
-              />
-            ))
+          ) : visible.length === 0 ? <p className="rem-empty">当前筛选下没有提醒。</p> : (
+            <div className="rem-groups">
+              {groups.map(group => (
+                <section className={`rem-group rem-group-${group.key}`} key={group.key} aria-label={group.title}>
+                  <div className="rem-group-heading">
+                    <div><h3>{group.title} <span>{group.cards.length}</span></h3><p>{group.description}</p></div>
+                  </div>
+                  <div className="rem-list">
+                    {group.cards.map(card => (
+                      <ReminderCardView
+                        key={card.id}
+                        card={card}
+                        busy={busy || busyId === card.id}
+                        onEdit={() => openEdit(card)}
+                        onToggle={() => toggle(card)}
+                        onDelete={() => remove(card)}
+                        onTest={() => test(card)}
+                        testFeedback={testFeedback?.id === card.id ? { ok: testFeedback.ok, text: testFeedback.text } : null}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           )}
-          </div>
         </section>
         <aside className="ui-rail rem-rail" aria-label="提醒计划与推送">
           {upcoming.length > 0 && (
