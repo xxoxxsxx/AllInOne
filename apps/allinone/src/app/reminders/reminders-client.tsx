@@ -370,7 +370,6 @@ function ReminderCardView({
         <button type="button" className="rem-button rem-button-secondary" onClick={onTest} disabled={busy}>立即测试</button>
         <button type="button" className="rem-button rem-button-danger" onClick={onDelete} disabled={busy}>删除</button>
       </div>
-      <p className="rem-muted">测试与推送走全局推送渠道：<a href="/channels">配置 Bark / 飞书 / Telegram →</a></p>
     </article>
   );
 }
@@ -736,12 +735,16 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
       )}
 
       <div className="ui-split reminders-workspace">
-        <section className="rem-list" aria-label="提醒列表">
-          <div className="rem-actions" aria-label="筛选提醒">
-            {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常']] as const).map(([key, label]) => (
-              <button type="button" key={key} aria-pressed={key === view} className={`rem-button ${key === view ? 'rem-button-primary' : 'rem-button-secondary'}`} onClick={() => setView(key)}>{label}</button>
-            ))}
+        <section className="rem-list-section" aria-label="提醒列表">
+          <div className="rem-list-header">
+            <div><h2>我的提醒</h2><p>共 {visible.length} 条提醒</p></div>
+            <div className="rem-filters" aria-label="筛选提醒">
+              {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常']] as const).map(([key, label]) => (
+                <button type="button" key={key} aria-pressed={key === view} className={`rem-button ${key === view ? 'rem-button-primary' : 'rem-button-secondary'}`} onClick={() => setView(key)}>{label}</button>
+              ))}
+            </div>
           </div>
+          <div className="rem-list">
           {reminders.length === 0 ? (
             <p className="rem-empty">还没有提醒。点击「新建提醒」创建第一条：支持单次、间隔重复与 cron 定时，可附图片。推送前请先在<a href="/channels">全局推送渠道</a>配置 Bark / 飞书 / Telegram。</p>
           ) : (
@@ -758,8 +761,9 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
               />
             ))
           )}
+          </div>
         </section>
-        <aside className="ui-rail" aria-label="提醒计划与推送">
+        <aside className="ui-rail rem-rail" aria-label="提醒计划与推送">
           {upcoming.length > 0 && (
             <section className="ui-panel">
               <h2>即将触发</h2>
