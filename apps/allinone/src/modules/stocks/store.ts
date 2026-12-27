@@ -669,12 +669,14 @@ export function dueLevels(db: Database.Database, stockID: number, price: Decimal
 
 export function reviewPrices(db: Database.Database, n: NotificationRow) {
   // 只比较后续轮次、行情时间也晚于触发时刻的快照，避免把重复的旧报价算作走势。
-  const rows = db.prepare(`SELECT price,quote_at FROM results WHERE symbol=? AND status='ok'
-    AND run_id>? AND CAST(price AS REAL)>0 AND julianday(quote_at)>julianday(?)
-    AND julianday(quote_at)>julianday(?) ORDER BY julianday(quote_at),run_id`)
-    .all(n.Symbol, n.RunID, n.CreatedAt, n.QuoteAt) as Array<{price:string; quote_at:string}>;
-  if (!rows.length) return [];
-  const first = rows[0], latest = rows[rows.length - 1];
+  const snapshot = (order: 'ASC' | 'DESC') => db.prepare(`SELECT price,quote_at FROM results
+    WHERE symbol=? AND status='ok' AND run_id>? AND CAST(price AS REAL)>0
+    AND julianday(quote_at)>julianday(?) AND julianday(quote_at)>julianday(?)
+    ORDER BY run_id ${order} LIMIT 1`)
+    .get(n.Symbol, n.RunID, n.CreatedAt, n.QuoteAt) as { price: string; quote_at: string } | undefined;
+  const first = snapshot('ASC');
+  if (!first) return [];
+  const latest = snapshot('DESC') ?? first;
   return (first.quote_at === latest.quote_at ? [latest] : [first, latest]).map((row, i) => ({
     label: i === 0 && first.quote_at !== latest.quote_at ? '首笔' : '最新',
     at: row.quote_at, price: row.price, change: dayMove(row.price, n.Price)[1],

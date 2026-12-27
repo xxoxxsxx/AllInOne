@@ -147,6 +147,8 @@ export function WatchFilter() {
       if (count) count.textContent = `显示 ${visible} / ${rows.length} 只`;
       if (empty) empty.hidden = visible !== 0;
     };
+    const afterReset = () => queueMicrotask(sync);
+    batch.addEventListener('reset', afterReset);
     group.addEventListener('change', update);
     all.addEventListener('change', selectAll);
     boxes.forEach(box => box.addEventListener('change', sync));
@@ -154,6 +156,7 @@ export function WatchFilter() {
     filter.addEventListener("change", update);
     update();
     return () => {
+      batch.removeEventListener('reset', afterReset);
       group.removeEventListener('change', update);
       all.removeEventListener('change', selectAll);
       boxes.forEach(box => box.removeEventListener('change', sync));
