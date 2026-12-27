@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { getRemindersDB, listReminders, type ReminderView, type ScheduleView } from "@/lib/reminders/store";
+import { listPendingTasks } from '@/lib/reminders/tasks';
+import { history } from '@/lib/reminders/history';
 import { getModulePolicy } from "@/lib/channels/module-policy";
 import { ReminderPushSettings } from "./push-settings";
 import { latestDeliveryIssues } from "@/lib/reminders/overview";
@@ -39,14 +41,18 @@ function reminderStatus(r: ReminderView): ReminderStatus {
 }
 
 /** 组装卡片视图：下次触发（最早未处理时间）与状态徽章在服务端算好，客户端只做展示与操作。 */
-function toCard(r: ReminderView, issues: ReturnType<typeof latestDeliveryIssues>): ReminderCard {
+function toCard(r: ReminderView, issues: ReturnType<typeof latestDeliveryIssues>, tasks: ReturnType<typeof listPendingTasks>): ReminderCard {
   const pending = r.schedules
     .filter((s) => r.enabled)
     .map(schedulePending)
     .filter((v): v is string => v !== null)
     .sort();
+  if (r.enabled) for (const task of tasks) if (task.snoozeUntil) pending.push(task.snoozeUntil);
   return {
     id: r.id,
+    todo: r.todo,
+    tasks,
+    history: history(getRemindersDB(), r.id),
     text: r.text,
     enabled: r.enabled,
     images: r.images.map((img) => ({
@@ -71,16 +77,17 @@ function toCard(r: ReminderView, issues: ReturnType<typeof latestDeliveryIssues>
       retryAt: s.retryAt,
       issue: issues.get(s.id)?.status,
     })),
-    nextAt: pending[0] ?? null,
+    nextAt: pending.sort()[0] ?? null,
     status: r.enabled && r.schedules.some(s => issues.has(s.id)) ? "failed" : reminderStatus(r),
   };
 }
 
-export default async function RemindersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams;
+export default async function RemindersPage({ searchParams }: { searchParams: Promise<{ view?: string; create?: string }> }) {
+  const { view, create } = await searchParams;
   const db = getRemindersDB();
   const issues = latestDeliveryIssues(db);
-  const reminders = listReminders(db).map(r => toCard(r, issues));
+  const tasks = listPendingTasks(db);
+  const reminders = listReminders(db).map(r => toCard(r, issues, tasks.filter(t => t.reminderId === r.id)));
   const { startMs, endMs } = shanghaiDayRange(Date.now());
   // 排序：启用中的按下次触发时间升序（无下次触发的靠后），已暂停的放最后。
   reminders.sort((a, b) => {
@@ -94,9 +101,10 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
     <main className="rem-page">
       <Link href="/" className="rem-back">← 工具箱</Link>
       <RemindersClient
-        key={`${view || 'all'}-${startMs}`}
+        key={`${view || 'all'}-${startMs}-${create || ''}`}
+        create={create === 'reminder'}
         initialReminders={reminders}
-        initialView={view === 'today' || view === 'failed' || view === 'week' ? view : 'all'}
+        initialView={view === 'today' || view === 'failed' || view === 'week' || view === 'pending' || view === 'calendar' ? view : 'all'}
         dayEnd={endMs}
         pushSettings={<ReminderPushSettings initial={getModulePolicy(getRemindersDB(), "reminders")} />}
       />

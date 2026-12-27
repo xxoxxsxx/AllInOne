@@ -30,7 +30,7 @@ import {
 } from "./constants";
 import type { ReminderScheduleKind, ScheduleUpdate } from "./schedules";
 
-export const REMINDERS_SCHEMA_VERSION = 1;
+export const REMINDERS_SCHEMA_VERSION = 2;
 export { REMINDERS_MAX_IMAGES as MAX_IMAGES_PER_REMINDER } from "./constants";
 export { REMINDERS_MAX_IMAGE_BYTES as MAX_IMAGE_BYTES } from "./constants";
 export { REMINDERS_MAX_TEXT_LENGTH as MAX_TEXT_LENGTH } from "./constants";
@@ -59,6 +59,7 @@ export type ScheduleInput = {
 
 export type ReminderInput = {
   text: string;
+  todo?: boolean;
   enabled?: boolean;
   schedules?: ScheduleInput[];
 };
@@ -93,6 +94,7 @@ export type ImageView = {
 
 export type ReminderView = {
   id: number;
+  todo: boolean;
   text: string;
   enabled: boolean;
   createdAt: string;
@@ -102,6 +104,7 @@ export type ReminderView = {
 };
 
 export type FireLogEntry = {
+  reminderId?: number;
   scheduleId: number;
   scheduledAt: string;
   status: "sent" | "partial" | "failed" | "retry" | "missed" | "catchup";
@@ -277,7 +280,7 @@ function migrate(db: Database.Database): void {
     throw new Error(`reminders.db schema 版本过高（${version} > ${REMINDERS_SCHEMA_VERSION}），请升级程序。`);
   }
   if (version === REMINDERS_SCHEMA_VERSION) return;
-  db.exec(`
+  if (version === 0) db.exec(`
     CREATE TABLE reminders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       text TEXT NOT NULL,
@@ -324,6 +327,25 @@ function migrate(db: Database.Database): void {
       channel_results TEXT NOT NULL DEFAULT '[]'
     );
     CREATE INDEX idx_fire_log_schedule ON reminder_fire_log(schedule_id);
+  `);
+  db.exec(`
+    ALTER TABLE reminders ADD COLUMN todo INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE reminder_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reminder_id INTEGER NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+      schedule_id INTEGER NOT NULL,
+      scheduled_at TEXT NOT NULL,
+      snooze_until TEXT,
+      state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','done','skipped')),
+      UNIQUE(schedule_id, scheduled_at)
+    );
+    CREATE INDEX idx_tasks_pending ON reminder_tasks(state, snooze_until);
+    ALTER TABLE reminder_fire_log ADD COLUMN reminder_id INTEGER;
+    UPDATE reminder_fire_log SET reminder_id=(SELECT reminder_id FROM reminder_schedules WHERE id=schedule_id);
+    CREATE INDEX idx_fire_reminder ON reminder_fire_log(reminder_id,id);
+    CREATE INDEX idx_fire_attempt ON reminder_fire_log(attempted_at);
+    ALTER TABLE reminder_fire_log ADD COLUMN resend_of INTEGER;
+    CREATE UNIQUE INDEX idx_fire_resend ON reminder_fire_log(resend_of);
   `);
   db.pragma(`user_version = ${REMINDERS_SCHEMA_VERSION}`);
 }
@@ -400,8 +422,8 @@ export function createReminder(db: Database.Database, input: ReminderInput, nowM
   const now = new Date(nowMs).toISOString();
   return db.transaction(() => {
     const result = db
-      .prepare("INSERT INTO reminders(text,created_at,updated_at,enabled) VALUES(?,?,?,?)")
-      .run(text, now, now, input.enabled === false ? 0 : 1);
+      .prepare("INSERT INTO reminders(text,created_at,updated_at,enabled,todo) VALUES(?,?,?,?,?)")
+      .run(text, now, now, input.enabled === false ? 0 : 1, Number(input.todo === true));
     const id = Number(result.lastInsertRowid);
     for (const s of schedules) insertSchedule(db, id, s);
     return id;
@@ -416,10 +438,11 @@ export function updateReminder(db: Database.Database, id: number, input: Partial
   db.transaction(() => {
     const exists = db.prepare("SELECT id FROM reminders WHERE id=?").get(id) as { id: number } | undefined;
     if (!exists) throw new Error("提醒不存在或已删除");
-    db.prepare("UPDATE reminders SET text=COALESCE(?,text),updated_at=?,enabled=COALESCE(?,enabled) WHERE id=?").run(
+    db.prepare("UPDATE reminders SET text=COALESCE(?,text),updated_at=?,enabled=COALESCE(?,enabled),todo=COALESCE(?,todo) WHERE id=?").run(
       text,
       now,
       input.enabled === undefined ? null : input.enabled ? 1 : 0,
+      input.todo === undefined ? null : Number(input.todo === true),
       id,
     );
     if (schedules !== undefined) {
@@ -453,7 +476,7 @@ function imagesOf(db: Database.Database, reminderId: number): ImageView[] {
 
 export function getReminder(db: Database.Database, id: number): ReminderView | null {
   const row = db.prepare("SELECT * FROM reminders WHERE id=?").get(id) as
-    | { id: number; text: string; created_at: string; updated_at: string; enabled: number }
+    | { id: number; text: string; created_at: string; updated_at: string; enabled: number; todo: number }
     | undefined;
   if (!row) return null;
   const schedules = (db.prepare(`SELECT ${SCHEDULE_COLUMNS} FROM reminder_schedules WHERE reminder_id=? ORDER BY id`).all(id) as ScheduleRow[]).map(rowToSchedule);
@@ -461,6 +484,7 @@ export function getReminder(db: Database.Database, id: number): ReminderView | n
     id: row.id,
     text: row.text,
     enabled: row.enabled === 1,
+    todo: row.todo === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     schedules,
@@ -470,7 +494,7 @@ export function getReminder(db: Database.Database, id: number): ReminderView | n
 
 export function listReminders(db: Database.Database): ReminderView[] {
   const rows = db.prepare("SELECT * FROM reminders ORDER BY id DESC").all() as Array<{
-    id: number; text: string; created_at: string; updated_at: string; enabled: number;
+    id: number; text: string; created_at: string; updated_at: string; enabled: number; todo: number;
   }>;
   const scheduleStmt = db.prepare(`SELECT ${SCHEDULE_COLUMNS} FROM reminder_schedules WHERE reminder_id=? ORDER BY id`);
   const imageStmt = db.prepare("SELECT * FROM reminder_images WHERE reminder_id=? ORDER BY id");
@@ -480,6 +504,7 @@ export function listReminders(db: Database.Database): ReminderView[] {
     enabled: row.enabled === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    todo: row.todo === 1,
     schedules: (scheduleStmt.all(row.id) as ScheduleRow[]).map(rowToSchedule),
     images: (imageStmt.all(row.id) as Array<Parameters<typeof rowToImage>[0]>).map(rowToImage),
   }));
@@ -489,7 +514,7 @@ export function listReminders(db: Database.Database): ReminderView[] {
 export function listReminderPage(
   db: Database.Database,
   options: { limit: number; offset: number; q: string; enabled?: boolean },
-): { items: Omit<ReminderView, "schedules" | "images">[]; total: number; limit: number; offset: number } {
+): { items: Omit<ReminderView, "schedules" | "images" | "todo">[]; total: number; limit: number; offset: number } {
   const where = "WHERE instr(lower(text), lower(?)) > 0 AND (? IS NULL OR enabled=?)";
   const enabled = options.enabled === undefined ? null : Number(options.enabled);
   const args = [options.q, enabled, enabled];
@@ -711,8 +736,10 @@ export function contentTypeOfImage(storedName: string): string {
 
 export function logFire(db: Database.Database, entry: FireLogEntry): void {
   db.prepare(
-    "INSERT INTO reminder_fire_log(schedule_id,scheduled_at,attempted_at,status,detail,channel_results) VALUES(?,?,?,?,?,?)",
+    "INSERT INTO reminder_fire_log(reminder_id,schedule_id,scheduled_at,attempted_at,status,detail,channel_results) VALUES(COALESCE(?,(SELECT reminder_id FROM reminder_schedules WHERE id=?)),?,?,?,?,?,?)",
   ).run(
+    entry.reminderId ?? null,
+    entry.scheduleId,
     entry.scheduleId,
     entry.scheduledAt,
     entry.attemptedAt ?? new Date().toISOString(),

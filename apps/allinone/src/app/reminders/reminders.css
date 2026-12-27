@@ -631,13 +631,28 @@
 .rem-push-head { align-items: flex-start; }
 .rem-push-switch { padding: 6px 0; }
 
+.rem-task, .rem-history, .rem-calendar { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.rem-task { background: var(--accent-soft); border-radius: 10px; padding: 12px; }
+.rem-history { max-height: 320px; overflow-y: auto; }
+.rem-history summary { cursor: pointer; color: var(--text-2); }
+.rem-history > div { padding-block: 10px; border-bottom: 1px solid var(--border); }
+.rem-history p { margin: 4px 0; color: var(--text-2); }
+.rem-calendar { margin-bottom: 20px; }
+.rem-calendar .rem-card-actions { align-items: center; }
+.rem-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; margin-block: 12px; text-align: center; }
+.rem-days button { padding: 4px 0; border: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; border-radius: 8px; cursor: pointer; }
+.rem-days small { display: block; min-height: 1.6em; color: var(--accent); }
+.rem-days button[aria-pressed=true], .rem-days button:hover { background: var(--accent-soft); border-color: var(--accent); }
+
 @media (max-width: 640px) {
   .rem-root { padding-inline: 0; }
   .rem-list-header { align-items: flex-start; }
   .rem-filters { width: 100%; }
   .rem-filters .rem-button { --control-padding: 6px 4px; flex: auto; }
   .rem-list { grid-template-columns: 1fr; }
-  .rem-card { padding: 16px; }
+  .rem-card { padding: 16px; min-width: 0; }
+  .rem-days { gap: 2px; }
+  .rem-card-actions .rem-button { white-space: normal; min-height: 36px; overflow-wrap: anywhere; }
 
   /* 16px 以下可输入控件会触发 iOS Safari 聚焦自动放大（同 reminder-panel 约定） */
   .rem-field input,
