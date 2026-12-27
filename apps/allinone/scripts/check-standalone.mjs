@@ -20,7 +20,12 @@ for (const entry of readdirSync('.next/server/chunks', { recursive: true, withFi
   assert.ok(readFileSync(src).equals(readFileSync(dest)), `服务端 chunk 与编译结果不一致: ${dest}`);
 }
 
-// 同时检查 Docker 单独复制的静态目录。编译后的 attachments 路由必须保留。
+// 只放行与数据目录同名的已编译路由，静态资源和实际数据目录仍须检查。
+const compiledRoutes = new Set([
+  ".next/server/app/backups",
+  ".next/server/app/filmlog/attachments",
+  ".next/server/app/reminders/attachments",
+]);
 for (const dir of [root, ".next/static", "public"]) {
   const base = realpathSync(dir) + path.sep;
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
@@ -32,7 +37,7 @@ for (const dir of [root, ".next/static", "public"]) {
     }
     assert.doesNotMatch(entry.name, /^(?:\.env.*|\.npmrc|\.git|.*\.(?:db|sqlite3?)(?:-.*)?|.*\.(?:pem|key|p12|pfx|sql|bak))$/i, file);
     if (/^(?:data|attachments|uploads|backups)$/i.test(entry.name)) {
-      assert.ok(dir === root && /^\.next\/server\/app\/(?:filmlog|reminders)\/attachments$/.test(relative), file);
+      assert.ok(dir === root && entry.isDirectory() && compiledRoutes.has(relative), file);
     }
   }
 }
