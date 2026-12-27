@@ -5,13 +5,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ToolIcon } from "@/components/tool-icon";
 import { matchesQuery } from "@/lib/search";
-import { pushRecent, readFavorites, readRecent, toggleFavorite } from "@/lib/storage";
+import { CommandMenu } from './command-menu';
+import { pushRecent, readFavorites, readFlag, readRecent, saveFlag, toggleFavorite } from "@/lib/storage";
 import { toolHref } from "@/lib/tool-entry";
 import type { CategoryConfig, ToolConfig } from "@/lib/types";
 
 const siteLinks = [
   { href: "/", label: "工作台概览", icon: "dashboard" },
   { href: "/status", label: "服务状态", icon: "pulse" },
+  { href: "/backups", label: "备份中心", icon: "box" },
   { href: "/preferences", label: "显示偏好", icon: "sliders" },
   { href: "/channels", label: "推送渠道", icon: "send" },
 ];
@@ -20,6 +22,7 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -30,13 +33,17 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
     const sync = () => {
       setFavorites(readFavorites());
       setRecent(readRecent());
+      setCollapsed(readFlag('collapsed'));
+      const masked = readFlag('privacy');
+      setPrivacy(masked);
+      document.documentElement.dataset.privacy = String(masked);
     };
     sync();
     function focusSearch(event: KeyboardEvent) {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return;
       event.preventDefault();
-      setCollapsed(false);
+      saveFlag('collapsed', false);
       setExpanded(Boolean(menuButton.current?.getClientRects().length));
       requestAnimationFrame(() => search.current?.focus());
     }
@@ -101,6 +108,8 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
   }
 
   return (
+    <>
+    <CommandMenu tools={tools} privacy={privacy} onNavigate={closeMenu} />
     <aside className="portal-sidebar" data-collapsed={collapsed} onKeyDown={(event) => {
       if (event.key === "Escape") closeMenu();
     }}>
@@ -114,21 +123,23 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
           <span>我的工具箱</span>
         </Link>
         <button type="button" className="portal-fold" aria-expanded={!collapsed} aria-controls="portal-menu"
-          title={collapsed ? "展开侧栏" : "收起侧栏"} onClick={() => { setCollapsed(!collapsed); setQuery(""); }}>
+          title={collapsed ? "展开侧栏" : "收起侧栏"} onClick={() => { saveFlag('collapsed', !collapsed); setQuery(""); }}>
           <ToolIcon icon="panel" />
         </button>
+        <button type="button" className="portal-command" title="全局搜索 (Ctrl / ⌘ K)" aria-label="全局搜索" onClick={() => window.dispatchEvent(new Event('portal-search'))}><ToolIcon icon="search" /></button>
+        <button type="button" className="portal-privacy" aria-pressed={privacy} aria-label={privacy ? '关闭隐私模式' : '开启隐私模式'} title={privacy ? '关闭隐私模式' : '开启隐私模式'} onClick={() => saveFlag('privacy', !privacy)}><ToolIcon icon={privacy ? 'shield' : 'eye'} /></button>
         <button ref={menuButton} type="button" className="portal-menu-button" aria-expanded={expanded}
           aria-label={expanded ? "收起菜单" : "工具菜单"} aria-controls="portal-menu" onClick={() => setExpanded(!expanded)}>
           <ToolIcon icon={expanded ? "close" : "menu"} />
         </button>
       </div>
       <nav id="portal-menu" aria-label="工具箱导航" className="portal-menu" data-expanded={expanded}>
-        <label className="portal-search">
+        <div className="portal-search">
           <ToolIcon icon="search" />
           <input type="search" ref={search} aria-label="搜索工具" placeholder="搜索工具" aria-keyshortcuts="/"
             value={query} onChange={(event) => setQuery(event.target.value)} />
-          {!query && <kbd aria-hidden="true">/</kbd>}
-        </label>
+          {!query && <button className="command-key" type="button" title="全局搜索 (Ctrl / ⌘ K)" aria-label="全局搜索" onClick={() => window.dispatchEvent(new Event('portal-search'))}>⌘ K</button>}
+        </div>
         {!searching && <Link href="/" className="portal-link" onClick={closeMenu} title={siteLinks[0].label}
           aria-current={pathname === "/" ? "page" : undefined}><ToolIcon icon={siteLinks[0].icon} /><span>{siteLinks[0].label}</span></Link>}
         {!searching && shortcuts(favorites, "收藏")}
@@ -157,5 +168,6 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
         )}
       </nav>
     </aside>
+    </>
   );
 }

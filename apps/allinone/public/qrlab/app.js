@@ -33,22 +33,85 @@
 
   function utf8Len(s) { return new TextEncoder().encode(s).length; }
 
-  function generate() {
-    var text = $("gen-input").value;
-    var ecc = $("gen-ecc").value;
-    var size = parseInt($("gen-size").value, 10);
-    if (!text) { setHint(genHint, "请先输入内容。", true); return; }
-    try {
-      var qr = window.qrcode(0, ecc);
+  const mode = $('gen-mode');
+  const input = $('gen-input');
+  const preview = $('batch-preview');
+  const templateKey = 'allinone:qr:templates';
+  let templates = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(templateKey) || '[]');
+    if (Array.isArray(stored)) templates = stored.filter(t => typeof t?.name === 'string' && typeof t.text === 'string');
+  } catch { /* 本机存储可能被禁用 */ }
+
+  function saveTemplates(next) {
+    try { localStorage.setItem(templateKey, JSON.stringify(next)); }
+    catch { setHint(genHint, '模板保存失败，请检查本机存储权限。', true); return; }
+    templates = next;
+    showTemplates();
+    setHint(genHint, '已更新本机模板。');
+  }
+  function showTemplates() {
+    $('template-list').replaceChildren();
+    templates.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'actions';
+      const apply = document.createElement('button');
+      const remove = document.createElement('button');
+      apply.className = remove.className = 'btn';
+      apply.textContent = t.name;
+      remove.textContent = '删除';
+      apply.onclick = () => { input.value = t.text; $('template-name').value = t.name; reset(); input.focus(); };
+      remove.onclick = () => { if (confirm('删除模板「' + t.name + '」？')) saveTemplates(templates.filter(x => x !== t)); };
+      row.append(apply, remove);
+      $('template-list').append(row);
+    });
+  }
+  $('save-template').onclick = () => {
+    const name = $('template-name').value.trim();
+    if (!name || !input.value.trim()) return setHint(genHint, '请填写模板名称和内容。', true);
+    if (templates.some(t => t.name === name) && !confirm('覆盖同名模板？')) return;
+    saveTemplates([{ name, text: input.value }, ...templates.filter(t => t.name !== name)]);
+  };
+  showTemplates();
+
+  function reset() {
+    $('gen-wifi').hidden = mode.value !== 'wifi';
+    $('gen-text').hidden = mode.value === 'wifi';
+    $('wifi-password').disabled = $('wifi-auth').value === 'nopass';
+    $('qr-templates').hidden = mode.value !== 'text';
+    $('gen-preview').hidden = true;
+    genCanvas.width = 0;
+    preview.replaceChildren();
+    genDownload.disabled = true;
+    genDownload.textContent = mode.value === 'batch' ? '下载整页 PNG' : '下载 PNG';
+    setHint(genHint, mode.value === 'batch' ? '每行一个，最多 30 个。可逐张下载或保存整页。' : '按 Ctrl / ⌘ + Enter 生成二维码。');
+  }
+  $('panel-gen').addEventListener('input', e => { if (e.target.id !== 'template-name') reset(); });
+  mode.onchange = () => { $('wifi-password').value = ''; reset(); };
+  $('panel-gen').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); generate(); }
+  });
+  function wifi() {
+    const escape = s => s.replace(/[\\;,:\"]/g, '\\$&');
+    const auth = $('wifi-auth').value;
+    const ssid = $('wifi-name').value;
+    const pwd = $('wifi-password').value;
+    if (!ssid || (auth !== 'nopass' && !pwd)) return '';
+    return `WIFI:T:${auth};S:${escape(ssid)};${auth === 'nopass' ? '' : 'P:' + escape(pwd) + ';'}H:${$('wifi-hidden').checked};;`;
+  }
+
+  function render(canvas, text) {
+      var size = Number($('gen-size').value);
+      var qr = window.qrcode(0, $('gen-ecc').value);
       qr.addData(text);
       qr.make();
       var count = qr.getModuleCount();
       var quiet = 4; // 静区（白边），提高扫码兼容性
       var cell = Math.max(1, Math.floor(size / (count + quiet * 2)));
       var px = cell * (count + quiet * 2);
-      genCanvas.width = px;
-      genCanvas.height = px;
-      var ctx = genCanvas.getContext("2d");
+      canvas.width = px;
+      canvas.height = px;
+      var ctx = canvas.getContext("2d");
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, px, px);
       ctx.fillStyle = "#111111";
@@ -57,21 +120,59 @@
           if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
         }
       }
-      $("gen-preview").hidden = false;
+      return px;
+  }
+  function generate() {
+    reset();
+    const batch = mode.value === 'batch';
+    const contents = batch ? input.value.split(/\r?\n/).filter(line => line.trim()) : [mode.value === 'wifi' ? wifi() : input.value];
+    if (!contents[0]) return setHint(genHint, '请先填写完整内容。', true);
+    if (contents.length > 30) return setHint(genHint, '每批最多 30 个，请分批生成。', true);
+    let current = 0;
+    try {
+      genCanvas.hidden = batch;
+      for (const text of contents) {
+        current++;
+        const canvas = batch ? document.createElement('canvas') : genCanvas;
+        const size = render(canvas, text);
+        if (batch) {
+          const link = document.createElement('a');
+          link.href = canvas.toDataURL('image/png');
+          link.download = `qrcode-${current}.png`;
+          link.append(canvas, `下载第 ${current} 个`);
+          preview.append(link);
+        } else setHint(genHint, `${size} × ${size} px · ${utf8Len(text)} 字节`);
+      }
+      if (batch) setHint(genHint, `已生成 ${current} 个二维码。`);
+      $('gen-preview').hidden = false;
       genDownload.disabled = false;
-      setHint(genHint, "已生成：" + count + "×" + count + " 模块 · " + px + "×" + px + " px · 内容 " + utf8Len(text) + " 字节。");
-    } catch (e) {
-      $("gen-preview").hidden = true;
-      genDownload.disabled = true;
-      setHint(genHint, "生成失败：" + (e && String(e.message || e).slice(0, 80)) + "。内容可能超出该纠错级别的容量，请缩短内容或改用 L 级别。", true);
+    } catch {
+      reset();
+      setHint(genHint, `${batch ? '第 ' + current + ' 个' : ''}生成失败。请缩短内容或降低纠错级别。`, true);
     }
   }
 
   $("gen-btn").addEventListener("click", generate);
   genDownload.addEventListener("click", function () {
     var a = document.createElement("a");
-    a.href = genCanvas.toDataURL("image/png");
-    a.download = "qrcode.png";
+    const codes = preview.querySelectorAll('canvas');
+    if (codes.length) {
+      const cell = Math.min(640, Number($('gen-size').value));
+      const cols = Math.min(5, Math.ceil(Math.sqrt(codes.length)));
+      genCanvas.width = cols * cell;
+      genCanvas.height = Math.ceil(codes.length / cols) * cell;
+      const ctx = genCanvas.getContext('2d');
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, genCanvas.width, genCanvas.height);
+      ctx.imageSmoothingEnabled = false;
+      codes.forEach((code, i) => {
+        const size = Math.min(cell, code.width);
+        const d = Math.floor((cell - size) / 2);
+        ctx.drawImage(code, i % cols * cell + d, Math.floor(i / cols) * cell + d, size, size);
+      });
+    }
+    a.href = genCanvas.toDataURL('image/png');
+    a.download = codes.length ? 'qrcodes.png' : 'qrcode.png';
     a.click();
   });
 
@@ -144,6 +245,7 @@
     if (!items) return;
     for (var i = 0; i < items.length; i++) {
       if (/^image\//.test(items[i].type)) {
+        $('tab-read').click();
         handleFile(items[i].getAsFile());
         break;
       }
@@ -152,6 +254,7 @@
 
   $("read-copy").addEventListener("click", function () {
     var btn = $("read-copy");
+    if (!navigator.clipboard) { readText.select(); setHint(readHint, '已选中内容，请手动复制。'); return; }
     navigator.clipboard.writeText(readText.value).then(function () {
       btn.textContent = "已复制 ✓";
       setTimeout(function () { btn.textContent = "复制内容"; }, 1500);

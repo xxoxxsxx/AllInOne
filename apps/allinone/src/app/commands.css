@@ -1,0 +1,46 @@
+.portal-sidebar .portal-command { display: none; }
+.portal-sidebar .portal-privacy[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.portal-sidebar .command-key { width: auto; height: 24px; padding-inline: 5px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+.portal-brand { margin-right: auto; font-size: 16px; gap: 6px; }
+@media (min-width: 921px) {
+  .portal-sidebar[data-collapsed=true] .portal-brand-row { flex-direction: column; gap: 6px; }
+  .portal-sidebar[data-collapsed=true] .portal-command { display: grid; }
+}
+@media (max-width: 920px) {
+  .portal-sidebar .portal-command { display: grid; }
+  .portal-sidebar .command-key { display: none; }
+}
+.command-menu, .shortcut-dialog {
+  position: fixed;
+  margin: max(12px, 12dvh) auto auto;
+  width: min(560px, calc(100% - 24px));
+  max-height: 78dvh;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 24px 80px #07153535;
+  padding: 0;
+}
+:is(.command-menu,.shortcut-dialog)::backdrop { background: #0c173b62; backdrop-filter: blur(3px); }
+.command-menu header, .shortcut-dialog header, .shortcut-dialog li, .command-list a { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.command-menu header, .shortcut-dialog header { border-bottom: 1px solid var(--border); }
+.command-menu input, .shortcut-dialog label { flex: 1; min-width: 0; font-size: 16px; outline: none; }
+.command-menu .tool-icon { width: 20px; height: 20px; background: none; color: var(--text-2); }
+.command-menu button, .shortcut-dialog button { min-width: 36px; min-height: 36px; cursor: pointer; display: grid; place-items: center; border-radius: 8px; }
+.command-list { padding: 8px; max-height: calc(77dvh - 65px); overflow: auto; overscroll-behavior: contain; }
+.command-list a { border-radius: 10px; font-size: 14px; }
+.command-list span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.command-list small { margin-left: auto; flex: none; color: var(--text-2); }
+.command-list p { font-size: 14px; padding: 12px; color: var(--text-2); }
+.command-list a:is([data-selected=true], :focus-visible), .shortcut-dialog button:hover { color: var(--accent); background: var(--accent-soft); }
+.command-list a:hover { background: var(--surface-2); }
+.shortcut-dialog header { justify-content: space-between; position: sticky; top: 0; background: var(--surface); }
+.shortcut-dialog li { padding-block: 4px; min-height: 44px; }
+.shortcut-dialog label { display: flex; align-items: center; gap: 12px; cursor: pointer; font-size: 14px; }
+.shortcut-dialog footer { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; background: var(--surface); padding: 12px; border-top: 1px solid var(--border); }
+.shortcut-dialog button:disabled { opacity: .35; cursor: default; }
+html[data-privacy=true] :is([data-sensitive], .home-task-list a:not(.home-group-link) span:first-child, .home-signals strong, .fund-number, .funding td:not(:last-child), .fund-ledger li, .docs-card, .docs-list, .docs-modal, .rem-card-text, .rem-card-images, .rem-rail .ui-summary-list, .ui-ledger tbody, .ui-ledger .ui-rail, .ts-shell tbody, .trip-card, .fl-card img, .portal-content input:not([type=checkbox],[type=radio],[type=search]), .portal-content textarea) {
+  filter: blur(8px);
+  user-select: none;
+}

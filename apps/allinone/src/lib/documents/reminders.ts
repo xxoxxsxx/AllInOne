@@ -119,9 +119,14 @@ export function reminderDue(
 
 /** 未配置节点时保留原有 30 天窗口。 */
 export function selectExpiringDocuments(docs: DocumentRecord[], days?: number[]): DocumentRecord[] {
+  const latest = new Map<number, number>();
+  for (const d of docs) {
+    if (d.seriesId) latest.set(d.seriesId, Math.max(d.id, latest.get(d.seriesId) ?? 0));
+  }
   return docs
     .filter(
       (d) =>
+        (!d.seriesId || latest.get(d.seriesId) === d.id) &&
         d.daysLeft !== null && d.daysLeft >= 0 &&
         (days?.length ? days.includes(d.daysLeft) : d.status === "expiring" && d.daysLeft <= EXPIRY_WARN_DAYS),
     )

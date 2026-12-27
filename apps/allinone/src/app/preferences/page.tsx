@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { OfflineTools } from './offline-tools';
 import { clearAllPreferences, readFavorites, readRecent, writeTheme } from "@/lib/storage";
 
 type Theme = "light" | "dark" | "system";
@@ -70,10 +71,12 @@ export default function PreferencesPage() {
         <p className="pref-hint">主题适用于工具箱和内置模块；地图、图片预览与导出内容保持原样。</p>
       </div>
 
+      <OfflineTools />
       <div className="pref-card">
         <h2>本机数据</h2>
+        <p className="pref-hint">点击导航栏的眼睛可遮挡敏感内容并暂停记录搜索。此功能仅用于防止旁观，不提供访问控制。</p>
         <p className="pref-hint">
-          {theme && `当前收藏 ${readFavorites().length} 项，最近打开 ${readRecent().length} 项。`}清除后不可恢复。CDK、股票、照片等业务数据不受影响。
+          {theme && `当前收藏 ${readFavorites().length} 项，最近打开 ${readRecent().length} 项。`}清除偏好会重置收藏、最近打开、快捷入口、侧栏、隐私模式和主题。业务数据、模板、草稿和离线工具不受影响。
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="danger-button" onClick={handleClear}>

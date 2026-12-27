@@ -39,7 +39,7 @@ h1 { margin: 16px 0 8px; font-size: var(--ui-title-size); letter-spacing: -.032e
   padding: clamp(14px, 2.5vw, 22px); box-shadow: var(--ui-shadow);
 }
 .lbl { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
-textarea, select {
+#panel-gen input:not([type=checkbox]), textarea, select {
   width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--ui-control-radius);
   background: var(--card); color: var(--ink); font: inherit;
 }
@@ -71,7 +71,15 @@ textarea:focus, select:focus, .drop:focus { outline: 2px solid var(--accent); ou
   background: var(--ui-subtle);
   text-align: center;
 }
-.qr-output .hint, .qr-output .preview { margin: 0; }
+.qr-output .hint, .qr-output .preview { margin: 0; min-width: 0; max-width: 100%; }
+#qr-templates { margin-top: 10px; font-size: 14px; }
+#qr-templates summary { cursor: pointer; color: var(--accent); }
+#qr-templates .actions input { flex: 1 1 120px; min-width: 0; }
+#template-list .actions button:first-child { flex: 1; overflow-wrap: anywhere; }
+#batch-preview { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,132px),1fr)); gap: 12px; max-height: 60vh; overflow: auto; }
+#batch-preview a { font-size: 13px; color: var(--accent); text-decoration: none; }
+#batch-preview canvas { display: block; }
+[hidden] { display: none !important; }
 .preview { margin-top: 18px; text-align: center; }
 .preview canvas { max-width: 100%; border: 1px solid var(--line); border-radius: var(--ui-control-radius); background: #fff; }
 

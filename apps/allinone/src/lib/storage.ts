@@ -8,14 +8,18 @@ const RECENT_LIMIT = 6;
 const FAVORITES_LIMIT = 50;
 
 const memory = new Map<string, string>();
+let verified: Storage | undefined;
 
 function backend(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
+      // 只探测一次，否则多个标签页响应 storage 事件时会互相触发写入。
+      if (verified === window.localStorage) return verified;
       const probeKey = `${PREFIX}__probe__`;
       window.localStorage.setItem(probeKey, "1");
       window.localStorage.removeItem(probeKey);
-      return window.localStorage;
+      verified = window.localStorage;
+      return verified;
     }
   } catch {
     // 存储被禁用或不可写，走内存兜底。
@@ -55,6 +59,25 @@ function writeList(key: string, items: string[], limit: number): void {
   } catch {
     // 写入失败时保持内存态即可，不向上抛。
   }
+}
+
+export function readShortcuts(): string[] | null {
+  return backend().getItem(PREFIX + 'shortcuts') === null ? null : readList('shortcuts', 50);
+}
+
+export function saveShortcuts(ids: string[] | null) {
+  if (ids === null) backend().removeItem(PREFIX + 'shortcuts');
+  else writeList('shortcuts', ids, 50);
+  window.dispatchEvent(new Event('portal-preferences'));
+}
+
+export function readFlag(key: 'collapsed' | 'privacy') {
+  return backend().getItem(PREFIX + key) === 'true';
+}
+
+export function saveFlag(key: 'collapsed' | 'privacy', value: boolean) {
+  try { backend().setItem(PREFIX + key, String(value)); } catch { return; }
+  window.dispatchEvent(new Event('portal-preferences'));
 }
 
 export function readFavorites(): string[] {
@@ -106,14 +129,8 @@ export function writeTheme(theme: "light" | "dark" | "system"): void {
   }
 }
 
-// 清除本机收藏、最近打开与主题（PRD §5.7），只删本应用命名空间下的键。
+// 只清除工作台偏好，保留影像草稿、模板和离线资源。
 export function clearAllPreferences(): void {
-  const store = backend();
-  const own = new Set([
-    `${PREFIX}favorites`,
-    `${PREFIX}recent`,
-    `${PREFIX}theme`,
-  ]);
   try {
     if (typeof window !== "undefined" && window.localStorage) {
       for (let i = window.localStorage.length - 1; i >= 0; i--) {
@@ -125,7 +142,6 @@ export function clearAllPreferences(): void {
         if (key.startsWith(PREFIX)) memory.delete(key);
       }
     }
-    void own;
   } catch {
     memory.clear();
   }

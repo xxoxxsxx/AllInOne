@@ -24,6 +24,8 @@ export const ICONS: Record<string, string> = {
   panel: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Zm4 0v16",
   menu: "M3 5h18M3 12h18M3 19h18",
   close: "M5 5l14 14M5 19 19 5",
+  eye: "M2 12q10-15 20 0-10 15-20 0Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z",
+  shield: "M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8 12l3 3 5-6",
   check: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Zm5 0 3 3 5-6",
 };
 
