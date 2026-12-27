@@ -1,6 +1,8 @@
 import {TEMPLATES,RATIOS,clamp,canvasSize,layoutCells,cropImage,drawCollage} from './engine.js';
 import {WATERMARK_DEFAULTS,SIZE_LIMITS,normalizeWatermarks,watermarkFontLoadSpec,drawWatermarks,drawWatermarkSelection,watermarkResizeHandle,watermarkHitTest,pointNearHandle,moveWatermark,resizeWatermark} from './watermarks.js';
 
+import {openDraft,writeDraft} from './draft.js';
+
 const $=id=>document.getElementById(id);
 const preview=$('preview'),ctx=preview.getContext('2d');
 const photos=new Map(),cells=Array.from({length:9},()=>emptyCell());
@@ -67,7 +69,7 @@ function renderPhotos(){
 }
 function removePhoto(id){
   if(cells.some(c=>c.photoId===id)&&!confirm('这张照片已放入拼图，移除后对应图片格将留空。继续吗？'))return;
-  photos.get(id)?.image.close?.();photos.delete(id);cells.forEach((c,i)=>{if(c.photoId===id)cells[i]=emptyCell();});renderPhotos();
+  photos.get(id)?.image.close?.();photos.delete(id);cells.forEach((c,i)=>{if(c.photoId===id)cells[i]=emptyCell();});renderPhotos();libraryChanged();
 }
 function usedPixels(){return [...photos.values()].reduce((sum,p)=>sum+p.width*p.height,0);}
 function thumbnail(image,w,h){const c=document.createElement('canvas');const scale=Math.min(1,160/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const context=c.getContext('2d');context.imageSmoothingQuality='high';context.drawImage(image,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.8);}
@@ -88,7 +90,13 @@ async function decode(file){
   try{const img=await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=()=>reject(new Error('图片解码失败'));el.src=url;});image=resize(img,img.naturalWidth,img.naturalHeight);return {image,width:image.width,height:image.height};}finally{URL.revokeObjectURL(url);}
 }
 function resize(image,w,h){const scale=Math.min(1,MAX_EDGE/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const context=c.getContext('2d');context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.drawImage(image,0,0,c.width,c.height);return c;}
-function addPhoto(p){const id=`photo-${++serial}`;p.thumb=thumbnail(p.image,p.width,p.height);photos.set(id,p);const free=cells.slice(0,count()).findIndex(c=>!c.photoId);if(free>=0)cells[free]={...emptyCell(),photoId:id};}
+function addPhoto(p, savedId){
+  const id=savedId || `photo-${++serial}`;
+  p.thumb=thumbnail(p.image,p.width,p.height);photos.set(id,p);
+  if (savedId) return;
+  const free=cells.slice(0,count()).findIndex(c=>!c.photoId);
+  if(free>=0)cells[free].photoId=id;
+}
 async function loadFiles(files){
   if(loading){status('照片正在读取，请稍候再添加。',true);return;}
   const version=generation;loading=true;requestRender();let added=0,errors=[];
@@ -99,13 +107,13 @@ async function loadFiles(files){
       if(!file.type.startsWith('image/')){errors.push(`${file.name} 不是图片`);continue;}
       if(file.size>30*1024*1024){errors.push(`${file.name} 超过 30 MB`);continue;}
       status(`正在读取：${file.name}`);
-      try{const p=await decode(file);if(version!==generation){p.image.close?.();break;}if(usedPixels()+p.width*p.height>MAX_PIXELS){p.image.close?.();errors.push(`${file.name} 未加入：照片库已达到内存上限，请移除部分照片后重试`);continue;}addPhoto({...p,name:file.name});added++;renderPhotos();}catch{errors.push(`${file.name} 无法读取，请使用 JPG、PNG 或 WebP`);}
+      try{const p=await decode(file);if(version!==generation){p.image.close?.();break;}if(usedPixels()+p.width*p.height>MAX_PIXELS){p.image.close?.();errors.push(`${file.name} 未加入：照片库已达到内存上限，请移除部分照片后重试`);continue;}addPhoto({...p,name:file.name,file});added++;renderPhotos();}catch{errors.push(`${file.name} 无法读取，请使用 JPG、PNG 或 WebP`);}
     }
     if(version===generation)status(`已加入 ${added} 张照片。${errors.length?errors.join('；'):'未放入画布的照片会保留在照片库，点击缩略图即可选用。'}`,!!errors.length);
-  }finally{loading=false;$('files').value='';renderPhotos();}
+  }finally{loading=false;$('files').value='';renderPhotos();if(added && version===generation)libraryChanged();}
 }
 $('files').addEventListener('change',e=>loadFiles([...e.target.files]));
-$('clear').addEventListener('click',()=>{if(photos.size&&!confirm('清空当前照片库与画布？请先导出需要保留的作品。'))return;generation++;photos.forEach(p=>p.image.close?.());photos.clear();cells.forEach((_,i)=>cells[i]=emptyCell());renderPhotos();status('照片已清空。');});
+$('clear').addEventListener('click',()=>{if(photos.size&&!confirm('清空当前照片库与画布？请先导出需要保留的作品。'))return;generation++;photos.forEach(p=>p.image.close?.());photos.clear();cells.forEach((_,i)=>cells[i]=emptyCell());renderPhotos();libraryChanged();status('照片已清空。');});
 for(const t of TEMPLATES){
   const button=document.createElement('button');button.className='template-button';button.dataset.template=t.id;button.setAttribute('aria-pressed',String(t.id===template));
   const diagram=document.createElement('span');diagram.className='template-diagram';diagram.setAttribute('aria-hidden','true');
@@ -324,14 +332,105 @@ $('export').addEventListener('click',async()=>{
     const out=canvas.getContext('2d');
     drawCollage(out,{...options(),...size,placeholder:false});
     // Export ink only: drawWatermarks never emits the selection marker.
-    drawWatermarks(out,watermarks,size.width,size.height);const type=$('format').value;const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.94));if(!blob)throw new Error('浏览器无法生成图片，请尝试 2048 px');const url=URL.createObjectURL(blob);downloadUrls.add(url);const a=document.createElement('a');a.href=url;a.download=`collage-${template}-${Date.now()}.${type==='image/png'?'png':'jpg'}`;a.click();setTimeout(()=>{URL.revokeObjectURL(url);downloadUrls.delete(url);},60000);status(`已导出 ${size.width} × ${size.height} px 图片。`);}catch(e){status(`导出失败：${e.message||'请降低尺寸后重试'}`,true);}finally{canvas.width=canvas.height=1;exporting=false;$('export').textContent='导出图片 ↓';requestRender();}
+    drawWatermarks(out,watermarks,size.width,size.height);const type=$('format').value;const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,Number($('jpeg-quality').value)));if(!blob)throw new Error('浏览器无法生成图片，请尝试 2048 px');const url=URL.createObjectURL(blob);downloadUrls.add(url);const a=document.createElement('a');a.href=url;a.download=`collage-${template}-${Date.now()}.${type==='image/png'?'png':'jpg'}`;a.click();setTimeout(()=>{URL.revokeObjectURL(url);downloadUrls.delete(url);},60000);status(`已导出 ${size.width} × ${size.height} px 图片。`);}catch(e){status(`导出失败：${e.message||'请降低尺寸后重试'}`,true);}finally{canvas.width=canvas.height=1;exporting=false;$('export').textContent='导出图片 ↓';requestRender();}
 });
 $('demo').addEventListener('click',()=>{
   if(loading){status('请等待照片读取完成。',true);return;}
   if(photos.size+4>MAX_PHOTOS||usedPixels()+4*720*960>MAX_PIXELS){status('照片库空间不足，请先移除部分照片。',true);return;}
   const palettes=[['#d6d7c0','#788b79','#35594e'],['#d8d6cf','#afaca1','#696d69'],['#e7c7a7','#bf8765','#805f4b'],['#c1d3d6','#809b9d','#456569']];
-  palettes.forEach((colors,i)=>{const c=document.createElement('canvas');c.width=720;c.height=960;const g=c.getContext('2d'),gradient=g.createLinearGradient(0,0,0,960);gradient.addColorStop(0,colors[0]);gradient.addColorStop(1,colors[1]);g.fillStyle=gradient;g.fillRect(0,0,720,960);g.fillStyle='#fdf6df';g.beginPath();g.arc(490-i*60,210+i*35,75,0,Math.PI*2);g.fill();for(let layer=0;layer<3;layer++){g.fillStyle=layer===2?colors[2]:colors[1];g.globalAlpha=.45+layer*.2;g.beginPath();g.moveTo(0,960);for(let x=0;x<=720;x+=12)g.lineTo(x,510+layer*125+Math.sin(x/150+i+layer)*65+Math.cos(x/70+i)*20);g.lineTo(720,960);g.closePath();g.fill();}g.globalAlpha=1;addPhoto({image:c,width:720,height:960,name:`示例 · 山野 ${i+1}`});});renderPhotos();status('已添加 4 张示例照片，可自由调整构图；你的原有照片仍保留在照片库。');
+  palettes.forEach((colors,i)=>{const c=document.createElement('canvas');c.width=720;c.height=960;const g=c.getContext('2d'),gradient=g.createLinearGradient(0,0,0,960);gradient.addColorStop(0,colors[0]);gradient.addColorStop(1,colors[1]);g.fillStyle=gradient;g.fillRect(0,0,720,960);g.fillStyle='#fdf6df';g.beginPath();g.arc(490-i*60,210+i*35,75,0,Math.PI*2);g.fill();for(let layer=0;layer<3;layer++){g.fillStyle=layer===2?colors[2]:colors[1];g.globalAlpha=.45+layer*.2;g.beginPath();g.moveTo(0,960);for(let x=0;x<=720;x+=12)g.lineTo(x,510+layer*125+Math.sin(x/150+i+layer)*65+Math.cos(x/70+i)*20);g.lineTo(720,960);g.closePath();g.fill();}g.globalAlpha=1;addPhoto({image:c,width:720,height:960,name:`示例 · 山野 ${i+1}`});});renderPhotos();libraryChanged();status('已添加 4 张示例照片，可自由调整构图；你的原有照片仍保留在照片库。');
 });
 window.addEventListener('pagehide',e=>{if(e.persisted)return;generation++;photos.forEach(p=>p.image.close?.());downloadUrls.forEach(url=>URL.revokeObjectURL(url));});
 loadWatermarks();rebuildWatermarkList();syncWatermarkEditor();refreshWatermarkFonts();
 rebuildCellSelectors();renderPhotos();render();
+
+function layoutPreset(){
+  return {template,ratio,gap:$('gap').value,margin:$('margin').value,background:$('background').value};
+}
+function snapshot(){
+  return {...layoutPreset(),cells,watermarks,resolution:$('resolution').value,format:$('format').value,jpeg:$('jpeg-quality').value};
+}
+function applyLayout(state){
+  template=state.template; ratio=state.ratio;
+  selected=Math.min(selected,count()-1);
+  $('ratio').value=ratio;
+  for(const button of document.querySelectorAll('[data-template],.ratio-button')){
+    const active=button.dataset.template ? button.dataset.template===template : button.textContent===ratio;
+    button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
+  }
+  for(const id of ['gap','margin']){
+    $(id).value=state[id];$(`${id}-val`).textContent=`${Number(state[id]).toFixed(1)}%`;
+  }
+  $('background').value=state.background;
+  backgroundChanged();rebuildCellSelectors();updateCropUI();
+}
+function restore(state){
+  cells.splice(0,cells.length,...state.cells);
+  watermarks=state.watermarks;
+  if(!activeWatermark())activeWatermarkId=null;
+  $('resolution').value=state.resolution;$('format').value=state.format;$('jpeg-quality').value=state.jpeg;
+  applyLayout(state);saveWatermarks();rebuildWatermarkList();syncWatermarkEditor();refreshWatermarkFonts();
+}
+const workspace=document.querySelector('.workspace');
+const keep=$('keep-photos');
+const draftStatus=message=>{$('draft-status').textContent=message;};
+const studio=window.setupStudio({key:'zqggzrm-hzhhict-c2',label:'布局模板',preset:layoutPreset,apply:applyLayout,
+  snapshot,restore,notify:status,onEdit:()=>saveDraft(),busy:()=>workspace.inert||loading||drag||wmDrag,
+  download:'export',quality:94});
+let needsPhotos=false;
+async function saveDraft(library=false){
+  needsPhotos ||= library;
+  try{
+    const state={...snapshot(),keep:keep.checked,serial};
+    if(!state.keep)state.cells=cells.map(cell=>({...cell,photoId:''}));
+    let records;
+    if(state.keep && needsPhotos){
+      records=[...photos].map(([id,p])=>({id,name:p.name,file:p.file,
+        demo:p.file ? null : p.image.getContext('2d').getImageData(0,0,p.width,p.height)}));
+    }
+    await writeDraft(state,records);
+    needsPhotos=false;
+    draftStatus(state.keep?'已在本机保存编辑与原图（含拍摄信息），取消勾选即可移除原图。':'已在本机保存编辑，不含照片。');
+  }catch{
+    draftStatus('保存失败，旧草稿可能仍在本机。请检查浏览器存储或清除草稿。');
+  }
+}
+function libraryChanged(){studio.reset();saveDraft(true);}
+keep.onchange=()=>saveDraft(true);
+$('forget').onclick=async()=>{
+  if(!confirm('清除本机草稿、保存的照片和水印记录？当前画布保留，继续编辑会重新保存参数。'))return;
+  keep.checked=false;
+  try{
+    await writeDraft(null);
+    localStorage.removeItem(WM_STORE_KEY);
+    draftStatus('已清除草稿，继续编辑时仅保存参数。');
+  }catch{draftStatus('清除失败，请检查浏览器存储并重试。');}
+};
+async function resume(){
+  workspace.inert=true;
+  keep.checked=false;
+  try{
+    const draft=await openDraft();
+    if(!draft.state)return;
+    const state=draft.state;
+    keep.checked=state.keep;
+    serial=state.serial;
+    if(state.keep){
+      draftStatus('正在恢复本机照片…');
+      for(const {id,name,file,demo} of draft.photos || []){
+        if(file)addPhoto({...await decode(file),name,file},id);
+        else{
+          const image=document.createElement('canvas');image.width=demo.width;image.height=demo.height;
+          image.getContext('2d').putImageData(demo,0,0);
+          addPhoto({name,image,width:demo.width,height:demo.height},id);
+        }
+      }
+    }
+    for(const cell of state.cells)if(!photos.has(cell.photoId))cell.photoId='';
+    state.watermarks=normalizeWatermarks(state.watermarks);
+    restore(state);renderPhotos();
+    draftStatus(state.keep?'已恢复上次编辑与本机照片。取消勾选即可移除保存的原图。':'已恢复上次编辑，按原顺序添加照片可沿用裁切。');
+  }catch{draftStatus('未能恢复草稿，请检查浏览器存储或清除草稿。');}
+  finally{workspace.inert=false;studio.reset();}
+}
+resume();

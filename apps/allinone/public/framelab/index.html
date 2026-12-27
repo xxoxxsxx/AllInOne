@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f6f6f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#191b19" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/ui/theme.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/ui/controls.css"><script src="/ui/theme.js"></script>
-<script src="assets/moon-images.js" defer></script><script src="assets/exifr.umd.js" defer></script><script src="exif-format.js" defer></script><script src="watermark-geometry.js" defer></script><script src="watermark-layers.js" defer></script><script src="app.js" defer></script>
+<script src="assets/moon-images.js" defer></script><script src="assets/exifr.umd.js" defer></script><script src="exif-format.js" defer></script><script src="watermark-geometry.js" defer></script><script src="watermark-layers.js" defer></script><link rel="stylesheet" href="/ui/studio.css"><script src="/ui/studio.js" defer></script><script src="app.js" defer></script>
 </head>
 <body class="ui-kit">
 <header class="ui-tool-intro"><a class="brand" href="./index.html"><img src="assets/logo.svg" width="34" height="34" alt="" class="brand-icon"> FRAME LAB</a><a class="privacy toolbox-link" href="/" target="_top">← 工具箱</a><span class="privacy"><i></i> 照片仅在本机处理</span></header>
@@ -20,6 +20,7 @@
 <p class="intro">给照片添加相机边框，可调整构图、添加水印并导出。</p>
 </div>
 <div class="panel">
+<div id="studio"></div>
 <div class="section-title"><span>01</span><h2>选择你的照片</h2><button id="sample" class="text-button">试用示例</button></div>
 <label class="upload" id="dropzone"><input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif"><span class="upload-icon">＋</span><strong>点击上传，或拖入照片</strong><span>支持 JPG、PNG、WebP 等浏览器可读格式</span></label>
 <p id="filename" class="filename">月牙与夜航 · 示例照片</p>
@@ -52,6 +53,7 @@
 <p id="dimensions" class="hint"></p>
 <label class="slider-label" for="blur">背景虚化 <output id="blur-value"></output></label><input id="blur" type="range" min="0" max="60" value="28">
 <label class="slider-label" for="camera-size">相机大小 <output id="camera-value"></output></label><input id="camera-size" type="range" min="60" max="140" value="100">
+<div class="studio-row"><select id="jpeg-quality" aria-label="JPEG 导出质量"></select></div>
 <p class="hint">自动记住以上设置，照片与照片构图不会保存。</p>
 <div class="section-title"><span>04</span><h2>自定义文字（可添加多条）</h2></div>
 <div class="watermark-toolbar"><button id="add-watermark" class="add-watermark" type="button">＋ 添加水印</button><span id="watermark-count" class="watermark-count">0 条</span></div>
@@ -66,6 +68,7 @@
 <label class="slider-label" for="watermark-opacity">不透明度 <output id="watermark-opacity-value">100%</output></label><input id="watermark-opacity" type="range" min="10" max="100" value="100">
 <fieldset class="free-position"><legend>自由定位</legend><p class="free-position-hint">位置选「自由位置」时，拖动滑块微调水印坐标。</p><div class="positions"><label>水平 <output id="watermark-x-value">50%</output><input id="watermark-x" type="range" min="0" max="100" step="0.1" value="50"></label><label>垂直 <output id="watermark-y-value">50%</output><input id="watermark-y" type="range" min="0" max="100" step="0.1" value="50"></label></div></fieldset>
 </div>
+<div class="studio-row"><button id="batch" disabled>批量导出</button><input type="file" id="batch-files" accept="image/*" multiple hidden><small>多选照片，沿用当前构图与水印</small></div>
 <button id="download" class="download" disabled>下载拼图 ↗</button>
 <button id="open-result" class="download ui-secondary" disabled>分享 / 保存到相册</button>
 <p class="footnote">高清导出不会增加原模板细节。手机可在成品预览中分享或长按保存。</p>
@@ -74,4 +77,5 @@
 <section class="preview-section"><div class="preview-heading"><span><i></i> 实时预览</span><span id="ratio-label">成品比例 / 3:4</span></div><div class="canvas-wrap"><canvas id="preview" width="1080" height="1440" tabindex="0" aria-label="相机拼图预览：可直接拖动水印文字，拖动其他区域调整照片"></canvas></div><p class="preview-edit-hint">在列表中选中要编辑的水印；拖动文字调整位置，拖动选框右下角圆点只调整该条大小，拖动其他区域调整照片。</p><p class="preview-caption">YOUR MOMENT, IN FRAME.</p></section>
 </main><div id="status" role="status" aria-live="polite"></div>
 <footer>FRAME LAB <span>让每一张照片，都有自己的故事。</span></footer>
+<dialog id="batch-dialog"><div class="studio-row"><strong id="batch-status" role="status"></strong><button id="batch-close">取消</button></div><p class="hint">若浏览器拦截多个下载，可逐张点击保存。关闭后链接失效。</p><div id="batch-list"></div></dialog>
 <dialog id="result-dialog"><button id="close-result" class="text-button">关闭 ✕</button><h2>保存你的作品</h2><p class="hint">可长按图片保存；系统分享菜单中的保存选项取决于你的设备。</p><img id="result-image" alt="导出的相机拼图"><button id="share-result" class="download">打开系统分享</button><a id="result-link" target="_blank" rel="noopener">打开原尺寸图片</a></dialog></body></html>

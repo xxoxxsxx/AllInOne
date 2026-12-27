@@ -61,7 +61,7 @@ function prepareCameraOverlay() {
 }
 const presets = {'3:4':[1080,1440], '9:16':[1080,1920], '1:1':[1080,1080], '4:3':[1440,1080], '16:9':[1920,1080]};
 // 基础设置与拍摄信息水印沿用原有设置键；文字水印列表另存 frame-lab-text-layers-v1。
-const settingIds = ['ratio','quality','layout','format','blur','camera-size','exif-watermark-on','exif-watermark-font','exif-watermark-position','exif-watermark-size','exif-watermark-opacity','exif-text-color','exif-watermark-x','exif-watermark-y'];
+const settingIds = ['ratio','quality','layout','format','jpeg-quality','blur','camera-size','exif-watermark-on','exif-watermark-font','exif-watermark-position','exif-watermark-size','exif-watermark-opacity','exif-text-color','exif-watermark-x','exif-watermark-y'];
 const {computePlacement, moveToNormalized} = window.FrameLabWatermarkGeometry;
 const {normalizeLayers, migrateLegacyLayer} = window.FrameLabWatermarkLayers;
 const WATERMARK_FONTS = {
@@ -75,7 +75,8 @@ const LAYERS_KEY='frame-lab-text-layers-v1';
 let textLayers=[],layerSerial=0;
 let activeWatermark = 'exif', showWatermarkSelection = false;
 const {EXIF_FIELDS, buildExifFields, buildExifCaption} = window.FrameLabExifFormat;
-let exifFields = buildExifFields(null), selectedExif = new Set();
+let exifFields = buildExifFields(null), selectedExif = new Set(EXIF_FIELDS);
+let studio, batching = false, reading = false;
 function dimensions() {
   const factor = $('quality').value === 'high' ? 2 : 1;
   return presets[$('ratio').value].map(n => n*factor);
@@ -99,9 +100,8 @@ function readLegacySettings() {
     return saved && typeof saved === 'object' ? saved : null;
   } catch { return null; }
 }
-function restoreSettings() {
+function restoreSettings(saved = readLegacySettings()) {
   try {
-    const saved = readLegacySettings();
     if (!saved) return;
     for (const id of settingIds) {
       const el=$(id), value=saved[id];
@@ -325,7 +325,7 @@ function reset() { zoom = 1; focusX = focusY = .5; sync(); }
 const exifButtons = [...$('exif-chips').querySelectorAll('button[data-exif-field]')];
 function showExif(exif, loading = false) {
   exifFields = buildExifFields(exif);
-  selectedExif = new Set(EXIF_FIELDS.filter(key => exifFields[key]));
+  const hasInfo = EXIF_FIELDS.some(key => exifFields[key]);
   for (const button of exifButtons) {
     const key = button.dataset.exifField, value = exifFields[key];
     button.hidden = !value;
@@ -333,7 +333,7 @@ function showExif(exif, loading = false) {
     button.setAttribute('aria-label', `${button.dataset.label} ${value}`);
     button.setAttribute('aria-pressed', String(selectedExif.has(key)));
   }
-  const hasInfo = selectedExif.size > 0;
+
   $('exif-chips').hidden = !hasInfo;
   $('exif-status').hidden = hasInfo;
   $('exif-status').textContent = loading ? '正在检测拍摄信息…' : '未检测到拍摄信息（或图片不含 EXIF）';
@@ -357,18 +357,20 @@ for (const button of exifButtons) {
   });
 }
 async function selectFile(file) {
-  if (!file) return;
+  if (!file || batching) return;
+  reading = true;
   const version = ++loadVersion;
   showExif(null, true);
   const exifPromise = readExif(file);
   const url = URL.createObjectURL(file);
   try {
-    const image = await loadImage(url);
+    const [image, exif] = await Promise.all([loadImage(url), exifPromise]);
     if (version !== loadVersion) return;
     photo = image; $('filename').textContent = `${file.name} · ${image.naturalWidth} × ${image.naturalHeight}`; reset();
-    exifPromise.then(exif => { if (version === loadVersion) showExif(exif); });
+    showExif(exif);
+    studio.reset();
   } catch(error) { if (version === loadVersion) { showExif(null); notify(error.message); } }
-  finally { URL.revokeObjectURL(url); if (version === loadVersion) $('file').value = ''; }
+  finally { URL.revokeObjectURL(url); if (version === loadVersion) { reading = false; $('file').value = ''; } }
 }
 $('file').addEventListener('change',e => selectFile(e.target.files[0]));
 const dropzone = $('dropzone');
@@ -467,10 +469,14 @@ $('edit-exif').addEventListener('click',()=>{
 });
 $('sample').addEventListener('click', async () => {
   const version = ++loadVersion;
+  reading = true;
   showExif(null);
-  const image = await loadImage(window.TEMPLATE_ASSETS.sample);
-  if (version !== loadVersion) return;
-  photo = image; $('filename').textContent = '月牙与夜航 · 示例照片'; reset();
+  try {
+    const image = await loadImage(window.TEMPLATE_ASSETS.sample);
+    if (version !== loadVersion) return;
+    photo = image; $('filename').textContent = '月牙与夜航 · 示例照片'; reset(); studio.reset();
+  } catch (error) { notify(error.message); }
+  finally { if (version === loadVersion) reading = false; }
 });
 // 本地手写字体按需加载；预览与导出都等字体就绪后重绘。
 async function ensureWatermarkFonts() {
@@ -578,12 +584,13 @@ async function exportBlob() {
   const [w,h]=dimensions(), output=document.createElement('canvas');output.width=w;output.height=h;
   render(output.getContext('2d'),w,h);
   const type=$('format').value;
-  const blob=await new Promise(resolve=>output.toBlob(resolve,type,.95));
+  const blob=await new Promise(resolve=>output.toBlob(resolve,type,Number($('jpeg-quality').value)));
+  output.width=output.height=1;
   if(!blob) throw Error('图片生成失败，请重试');
   return new File([blob],`frame-lab-${w}x${h}.${type==='image/png'?'png':'jpg'}`,{type});
 }
 async function performExport(preview) {
-  $('download').disabled=$('open-result').disabled=true;
+  $('batch').disabled=$('download').disabled=$('open-result').disabled=true;
   try {
     const file=await exportBlob();
     if(preview) {
@@ -598,7 +605,7 @@ async function performExport(preview) {
       notify('图片已生成，下载已开始。');
     }
   } catch(error) {notify(error.message);}
-  finally {$('download').disabled=$('open-result').disabled=false;}
+  finally {$('batch').disabled=$('download').disabled=$('open-result').disabled=false;}
 }
 $('download').addEventListener('click',()=>performExport(false));
 $('open-result').addEventListener('click',()=>performExport(true));
@@ -608,17 +615,90 @@ $('share-result').addEventListener('click',async()=>{
   try {await navigator.share({files:[resultFile],title:'Frame Lab 相机拼图'});}
   catch(error) {if(error.name!=='AbortError') notify('分享未成功，可以长按成品图片保存，或打开原尺寸图片。');}
 });
+function watermarkPreset() {
+  const settings = Object.fromEntries(settingIds.filter(id => id.startsWith('exif-')).map(id =>
+    [id, $(id).type === 'checkbox' ? String($(id).checked) : $(id).value]));
+  return {settings, layers:textLayers, fields:[...selectedExif]};
+}
+function snapshot() {
+  const state = watermarkPreset();
+  for (const id of settingIds) if (!(id in state.settings)) state.settings[id] = $(id).value;
+  return {...state, zoom, focusX, focusY};
+}
+function applyState(state) {
+  restoreSettings(state.settings);
+  textLayers = 'zoom' in state ? state.layers : normalizeLayers(state.layers);
+  layerSerial = Math.max(layerSerial, textLayers.length);
+  if (!activeLayer()) activeWatermark = textLayers.at(-1)?.id || 'exif';
+  selectedExif = new Set(state.fields);
+  for (const button of exifButtons) button.setAttribute('aria-pressed', String(selectedExif.has(button.dataset.exifField)));
+  if ('zoom' in state) ({zoom, focusX, focusY} = state);
+  setPreviewSize(); sync(); refreshWatermarkFonts(); saveSettings(); saveLayers();
+}
+const batchDialog = $('batch-dialog');
+$('batch').onclick = () => $('batch-files').click();
+$('batch-close').onclick = () => batching ? $('batch-close').disabled = true : batchDialog.close();
+batchDialog.oncancel = e => { if (batching) { e.preventDefault(); $('batch-close').click(); } };
+batchDialog.onclose = () => {
+  for (const link of $('batch-list').querySelectorAll('a')) URL.revokeObjectURL(link.href);
+  $('batch-list').replaceChildren();
+};
+$('batch-files').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length || batching) return;
+  if (reading) return notify('请等待当前照片读取完成。');
+  const original = {photo, exifFields};
+  batching = true;
+  $('batch-close').textContent = '取消';
+  batchDialog.showModal();
+  let success = 0, failed = 0;
+  try {
+    for (const [i, file] of files.entries()) {
+      if ($('batch-close').disabled) break;
+      $('batch-status').textContent = `生成中 ${i+1} / ${files.length}`;
+      const url = URL.createObjectURL(file);
+      try {
+        photo = await loadImage(url);
+        exifFields = buildExifFields(await readExif(file));
+        const result = await exportBlob();
+        if ($('batch-close').disabled) break;
+        const link = document.createElement('a');
+        link.download = `${i+1}-${file.name.replace(/\.[^.]+$/, '')}-${result.name}`;
+        link.textContent = link.download;
+        link.href = URL.createObjectURL(result);
+        $('batch-list').append(link);
+        link.click(); success++;
+      } catch {
+        const message = document.createElement('p');
+        message.textContent = `${file.name} 生成失败`;
+        $('batch-list').append(message); failed++;
+      } finally { URL.revokeObjectURL(url); }
+    }
+  } finally {
+    ({photo, exifFields} = original);
+    batching = false;
+    $('batch-status').textContent = `已生成 ${success} 张 · 失败 ${failed} 张 · 共 ${files.length} 张`;
+    $('batch-close').disabled = false;
+    $('batch-close').textContent = '关闭';
+    sync();
+  }
+};
 (async()=>{
+  studio = window.setupStudio({key:'frame-lab-presets-v1', label:'水印排版预设', preset:watermarkPreset,
+    snapshot, restore:applyState, apply:applyState, notify, busy:()=>!!drag || batching || reading,
+    download:'download', quality:95});
   restoreSettings();
   loadLayers();
   layerSerial=textLayers.length;
   if (textLayers.length) activeWatermark=textLayers[textLayers.length-1].id;
   toggleWatermarkDefaults();setPreviewSize();
+  studio.reset();
   refreshWatermarkFonts();
   try {
     const [loadedTemplate,samplePhoto]=await Promise.all([loadImage(window.TEMPLATE_ASSETS.template),loadImage(window.TEMPLATE_ASSETS.sample)]);
     template=loadedTemplate;
     if (!photo) photo=samplePhoto;
-    prepareCameraOverlay();sync();$('download').disabled=$('open-result').disabled=false;
+    prepareCameraOverlay();sync();$('batch').disabled=$('download').disabled=$('open-result').disabled=false;
   } catch(error) {notify(error.message);}
 })();
