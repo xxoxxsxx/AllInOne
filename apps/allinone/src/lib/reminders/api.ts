@@ -56,7 +56,8 @@ async function input(request: Request, creating: boolean): Promise<Partial<Remin
   try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw new APIError(400, "Invalid JSON"); }
   const body = object(parsed);
-  keys(body, ["text", "enabled", "schedules"]);
+  keys(body, ["text", "enabled", "schedules", "todo"]);
+  if ("todo" in body && typeof body.todo !== "boolean") throw new APIError(400, "todo must be boolean");
   if (!creating && Object.keys(body).length === 0) throw new APIError(400, "No fields to update");
   if (creating || "text" in body) {
     if (typeof body.text !== "string" || !body.text.trim() || body.text.trim().length > MAX_TEXT_LENGTH) {

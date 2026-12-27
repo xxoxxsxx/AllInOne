@@ -514,16 +514,16 @@ export function listReminders(db: Database.Database): ReminderView[] {
 export function listReminderPage(
   db: Database.Database,
   options: { limit: number; offset: number; q: string; enabled?: boolean },
-): { items: Omit<ReminderView, "schedules" | "images" | "todo">[]; total: number; limit: number; offset: number } {
+): { items: Omit<ReminderView, "schedules" | "images">[]; total: number; limit: number; offset: number } {
   const where = "WHERE instr(lower(text), lower(?)) > 0 AND (? IS NULL OR enabled=?)";
   const enabled = options.enabled === undefined ? null : Number(options.enabled);
   const args = [options.q, enabled, enabled];
   return db.transaction(() => {
     const { total } = db.prepare(`SELECT COUNT(*) AS total FROM reminders ${where}`).get(...args) as { total: number };
-    const rows = db.prepare(`SELECT id,text,enabled,created_at,updated_at FROM reminders ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
-      .all(...args, options.limit, options.offset) as Array<{ id: number; text: string; enabled: number; created_at: string; updated_at: string }>;
+    const rows = db.prepare(`SELECT id,text,enabled,todo,created_at,updated_at FROM reminders ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .all(...args, options.limit, options.offset) as Array<{ id: number; text: string; enabled: number; todo: number; created_at: string; updated_at: string }>;
     return {
-      items: rows.map((r) => ({ id: r.id, text: r.text, enabled: r.enabled === 1, createdAt: r.created_at, updatedAt: r.updated_at })),
+      items: rows.map((r) => ({ id: r.id, text: r.text, enabled: r.enabled === 1, todo: r.todo === 1, createdAt: r.created_at, updatedAt: r.updated_at })),
       total, limit: options.limit, offset: options.offset,
     };
   })();

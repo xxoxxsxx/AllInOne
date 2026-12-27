@@ -202,14 +202,25 @@ async function deliverOne(
   }
 
   const summary = errorSummary(channels) || aggregate;
-  if (entry.retryCount < 2) {
-    const delayMs = entry.retryCount === 0 ? 60_000 : 300_000;
-    setScheduleRetry(db, entry.schedule.id, {
+  const delayMs = entry.retryCount === 0 ? 60_000 : 300_000;
+  // 网络等待期间用户可能已完成、跳过或推迟本次待办，不再排入重试。
+  const cancelled = db.transaction(() => {
+    if (db.prepare(`SELECT 1 FROM reminder_tasks WHERE schedule_id=? AND scheduled_at=?
+      AND (state<>'pending' OR snooze_until IS NOT NULL)`).get(entry.schedule.id, scheduledIso)) return true;
+    if (entry.retryCount < 2) setScheduleRetry(db, entry.schedule.id, {
       retryAt: nowMs + delayMs,
       retryCount: entry.retryCount + 1,
       scheduledAt: entry.scheduledAtMs,
       catchup: entry.catchup,
     });
+    return false;
+  }).immediate();
+  if (cancelled) {
+    const detail = `投递失败（${summary}），本次待办已处理，停止重试`;
+    logFire(db, { scheduleId: entry.schedule.id, scheduledAt: scheduledIso, status: 'failed', detail, channelResults: channels, attemptedAt: iso(nowMs) });
+    return { ...base, status: aggregate, action: 'failed', detail };
+  }
+  if (entry.retryCount < 2) {
     logFire(db, {
       scheduleId: entry.schedule.id,
       scheduledAt: scheduledIso,

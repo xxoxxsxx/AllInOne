@@ -322,7 +322,7 @@ function scheduleSummaryLines(s: ScheduleCard): string {
       `每 ${value} ${INTERVAL_UNIT_LABELS[unit]}`,
       `共 ${s.total ?? "?"} 次（已发 ${s.sent}）`,
     ];
-    if (done) parts.push("已完成");
+    if (done) parts.push("计划已结束");
     else if (s.nextAt) parts.push(`下次 ${fmtLocal(s.nextAt)}`);
     return parts.join(" · ");
   }
@@ -361,6 +361,7 @@ function ReminderCardView({
       <div className="rem-card-head">
         <span className={`rem-badge is-${displayStatus}`}>{card.tasks.length ? `待处理 ${card.tasks.length}` : STATUS_LABELS[displayStatus]}</span>
         {card.todo && <small>待办</small>}
+        {!!card.tasks.length && !card.enabled && <small>已暂停</small>}
         <span className="rem-card-next">{card.nextAt ? `下次 ${fmtLocal(card.nextAt)}` : "无待触发"}</span>
       </div>
       <p data-sensitive className="rem-card-text">{card.text}</p>
@@ -404,7 +405,7 @@ function ReminderCardView({
         </div>)}
       </details>}
       {testFeedback && (
-        <p className={`rem-feedback is-${testFeedback.ok ? "ok" : "error"}`} role="status">{testFeedback.text}</p>
+        <p data-sensitive className={`rem-feedback is-${testFeedback.ok ? "ok" : "error"}`} role="status">{testFeedback.text}</p>
       )}
       <div className="rem-card-actions">
         <button type="button" className="rem-button rem-button-secondary" onClick={onEdit} disabled={busy}>编辑</button>
@@ -438,7 +439,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   const [date, setDate] = useState(() => new Date(new Date().setHours(0,0,0,0)));
   const [text, setText] = useState("");
   const [enabled, setEnabled] = useState(true);
-  const [rows, setRows] = useState<EditorSchedule[]>([emptyRow()]);
+  const [rows, setRows] = useState<EditorSchedule[]>(() => [{ ...emptyRow(), key: 'initial' }]);
   const [existingImages, setExistingImages] = useState<ImageCard[]>([]);
   const [staged, setStaged] = useState<StagedImage[]>([]);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
