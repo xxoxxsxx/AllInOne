@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { ActionFlash } from "@/components/action-toast";
-import { apiKeyOf, getDB, getQuotaStatus, notificationSettings, quoteSourceOf, queryWindows, windowDuration } from "@/modules/stocks/store";
+import { apiKeyOf, value, getDB, getQuotaStatus, notificationSettings, quoteSourceOf, queryWindows, windowDuration } from "@/modules/stocks/store";
 import { normalizeQuoteProvider, QUOTE_PROVIDER_LABELS } from "@/modules/stocks/quote";
 import { getChannelConfig, summarizeChannels } from "@/lib/channels/center";
 import { getModulePolicy } from "@/lib/channels/module-policy";
@@ -330,6 +330,8 @@ export default async function SettingsPage({
               <p className="settings-footnote">关闭后仍可查询行情，但不发送触价提醒、不占用档位提醒额度。每个档位每次命中只计一次提醒。</p>
               <fieldset>
                 <legend>股票推送渠道</legend>
+                <label className="settings-option"><input type="checkbox" name="merge_alerts" defaultChecked={value(db, 'SELECT merge_alerts FROM settings WHERE id=1') === '1'} />同轮多股合并推送</label>
+                <p className="settings-footnote">开启后等待整轮行情查询完成再判断，过期报价不推送。长消息分批发送，各股票独立记录结果和次数。</p>
                 <label className="settings-option"><input type="checkbox" name="bark" defaultChecked={policy.bark} />Bark（全局{channelsSummary.bark.enabled ? "已启用" : "未启用"}）</label>
                 <label className="settings-option"><input type="checkbox" name="feishu" defaultChecked={policy.feishu} />飞书（全局{channelsSummary.feishu.enabled ? "已启用" : "未启用"}）</label>
                 <label className="settings-option"><input type="checkbox" name="telegram" defaultChecked={policy.telegram} />Telegram（全局{channelsSummary.telegram.enabled ? "已启用" : "未启用"}）</label>

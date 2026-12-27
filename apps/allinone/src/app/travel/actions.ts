@@ -13,6 +13,8 @@ import {
   batchAddPlaces,
   addDay as appendDay,
   createTrip,
+  copyTrip,
+  savePreparation,
   deleteDay,
   deleteLink,
   deletePhoto,
@@ -34,6 +36,7 @@ import {
   type TransportInput,
   type PlacePatch,
 } from "@/lib/travel/db";
+import type { Preparation } from "@/lib/travel/preparation";
 import { removePhotoFile, removePhotoFiles } from "@/lib/travel/photos";
 import { uploadPlacePhotos } from "@/lib/travel/photo-service";
 
@@ -66,7 +69,28 @@ export async function createTripAction(fd: FormData): Promise<void> {
     redirect(`/travel?error=${encodeURIComponent(e instanceof Error ? e.message : "创建失败")}`);
   }
   revalidatePath("/travel");
-  redirect(`/travel/${tripId}`);
+  redirect(`/travel/${tripId}?created=1`);
+}
+
+export async function copyTripAction(fd: FormData): Promise<void> {
+  let id: number;
+  try {
+    id = copyTrip(getTravelDB(), num(fd.get("id")));
+  } catch (e) {
+    redirect(`/travel?error=${encodeURIComponent(fail(e).error)}`);
+  }
+  revalidatePath("/travel");
+  redirect(`/travel/${id}?created=1`);
+}
+
+export async function savePreparationAction(tripId: number, plan: Preparation) {
+  try {
+    savePreparation(getTravelDB(), tripId, plan);
+    revalidateTrip(tripId);
+    return { ok: true } as const;
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 export async function deleteTripAction(fd: FormData): Promise<void> {

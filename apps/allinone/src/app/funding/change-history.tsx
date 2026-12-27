@@ -63,7 +63,7 @@ export default function ChangeHistory() {
               {c.entity === "transfers" ? "查看流水" : "查看资金批次"}
             </a>
           ) : null}
-          <pre className="fund-detail">{JSON.stringify({ before: c.before, after: c.data }, null, 2)}</pre>
+          <pre data-sensitive className="fund-detail">{JSON.stringify({ before: c.before, after: c.data }, null, 2)}</pre>
         </details>
       ))}
     </section>

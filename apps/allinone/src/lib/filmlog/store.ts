@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { dataDir } from "@/lib/data-dir";
 
-export const FILM_SCHEMA_VERSION = 2;
+export const FILM_SCHEMA_VERSION = 3;
 /** 每卷最多图片数。 */
 export const MAX_IMAGES_PER_ROLL = 12;
 /** 单张图片最大字节数（10MB）。 */
@@ -69,6 +69,7 @@ export type FilmInput = {
 export type FilmImage = {
   id: number;
   filename: string;
+  cover: boolean;
   name: string;
   mime: string;
 };
@@ -283,8 +284,11 @@ function migrate(db: Database.Database): void {
         PRIMARY KEY (field, value)
       );
     `);
-    db.pragma(`user_version = ${FILM_SCHEMA_VERSION}`);
   }
+  if (version < 3) {
+    db.exec("ALTER TABLE film_images ADD COLUMN cover INTEGER NOT NULL DEFAULT 0");
+  }
+  db.pragma(`user_version = ${FILM_SCHEMA_VERSION}`);
 }
 
 // —— 行映射 ——
@@ -319,18 +323,19 @@ type ImageRow = {
   roll_id: number;
   stored_name: string;
   original_name: string;
+  cover: number;
   mime: string;
   size: number;
   created_at: string;
 };
 
 function rowToImage(r: ImageRow): FilmImage {
-  return { id: r.id, filename: r.stored_name, name: r.original_name, mime: r.mime };
+  return { id: r.id, filename: r.stored_name, cover: !!r.cover, name: r.original_name, mime: r.mime };
 }
 
 function imagesOf(db: Database.Database, rollId: number): FilmImage[] {
   const rows = db
-    .prepare("SELECT id, roll_id, stored_name, original_name, mime, size, created_at FROM film_images WHERE roll_id = ? ORDER BY id")
+    .prepare("SELECT id, roll_id, stored_name, original_name, cover, mime, size, created_at FROM film_images WHERE roll_id = ? ORDER BY id")
     .all(rollId) as ImageRow[];
   return rows.map(rowToImage);
 }
@@ -493,6 +498,12 @@ export function saveImage(db: Database.Database, id: number, data: Buffer, mime:
     }
     throw error;
   }
+}
+
+export function setImageCover(db: Database.Database, id: number, imageId: number, cover: boolean): void {
+  const result = db.prepare("UPDATE film_images SET cover = ? WHERE roll_id = ? AND id = ?")
+    .run(cover ? 1 : 0, id, imageId);
+  if (!result.changes) throw new Error("该胶卷中没有这张图片");
 }
 
 export function deleteImage(db: Database.Database, id: number, imageId: number): void {

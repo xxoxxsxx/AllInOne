@@ -34,12 +34,14 @@ function goSchedule(params: Record<string, string>): never {
 
 // 仅保存股票业务的推送策略，不修改全局渠道配置或其他业务策略。
 export async function saveNotificationPolicyAction(fd: FormData): Promise<void> {
-  saveModulePolicy(getDB(), "stocks", {
+  const db = getDB();
+  saveModulePolicy(db, "stocks", {
     enabled: has(fd, "enabled"),
     bark: has(fd, "bark"),
     feishu: has(fd, "feishu"),
     telegram: has(fd, "telegram"),
   });
+  db.prepare('UPDATE settings SET merge_alerts=? WHERE id=1').run(Number(has(fd, 'merge_alerts')));
   revalidatePath("/stocks/settings");
   goSettings({ result: "notification_policy_saved" });
 }

@@ -11,7 +11,7 @@ const sidecar = /\.(?:db|sqlite3?)-(?:wal|shm|journal)$/i;
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW;
 
 // 逐目录、逐文件处理。拒绝链接和特殊文件，避免静默漏备份或读到卷外内容。
-async function* files(root: string, ancestors: Set<string>, dir = ""): AsyncGenerator<string> {
+async function* files(root: string, ancestors: Set<string>, dir = ""): AsyncGenerator<{ name: string; size: number }> {
   // 数据卷及还原演练目录在运行时挂载，打包时不要跟踪本地目录。
   const current = path.join(/* turbopackIgnore: true */ root, dir);
   const info = await lstat(current);
@@ -28,10 +28,32 @@ async function* files(root: string, ancestors: Set<string>, dir = ""): AsyncGene
     } else if (!stat.isFile() || stat.nlink !== 1) {
       throw new Error(`拒绝链接或特殊文件 ${name}`);
     } else {
-      yield name;
+      yield { name, size: stat.size };
     }
   }
   ancestors.delete(identity);
+}
+
+const modules = new Map([
+  ["cdk", "CDK 台账"], ["funding", "券商入金"], ["tickersentry", "股票提醒"],
+  ["travel", "旅行攻略"], ["filmlog", "胶卷日志"], ["reminders", "提醒事项"],
+  ["documents", "证件夹"], ["channels", "推送渠道"],
+]);
+
+// 只汇总可备份文件的元数据，不打开数据库，也不将未知目录名返回给页面。
+export async function diskUsage(root: string, excluded: { dev: number; ino: number }[]) {
+  const rows = new Map<string, { label: string; data: number; attachments: number }>();
+  let bytes = 0;
+  for await (const { name, size } of files(root, new Set(excluded.map(s => `${s.dev}:${s.ino}`)))) {
+    const [module, folder] = name.split(path.sep);
+    const label = modules.get(module) ?? "其他";
+    const row = rows.get(label) ?? { label, data: 0, attachments: 0 };
+    if (["attachments", "photos", "files"].includes(folder)) row.attachments += size;
+    else row.data += size;
+    rows.set(label, row);
+    bytes += size;
+  }
+  return { bytes, rows: [...rows.values()].sort((a, b) => b.data + b.attachments - a.data - a.attachments) };
 }
 
 async function sqliteSnapshot(src: string, dest: string) {
@@ -85,7 +107,7 @@ export async function capture(source: string, stage: string, backup: { dev: numb
   try {
     // 先固定数据库版本，再收集附件。若并发删除了仍被引用的附件，恢复检查会失败。
     for (const isDb of [true, false]) {
-      for await (const name of files(source, new Set([`${backup.dev}:${backup.ino}`]))) {
+      for await (const { name } of files(source, new Set([`${backup.dev}:${backup.ino}`]))) {
         if (database.test(name) !== isDb) continue;
         const src = path.join(source, name);
         const dest = path.join(stage, "data", name);
@@ -169,7 +191,7 @@ async function restoreFiles(stage: string, isolated: string, expected: { count: 
       }
       count++;
     }
-    for await (const name of files(isolated, new Set())) {
+    for await (const { name } of files(isolated, new Set())) {
       if (database.test(name)) {
         await checkDatabase(isolated, name);
         databases++;

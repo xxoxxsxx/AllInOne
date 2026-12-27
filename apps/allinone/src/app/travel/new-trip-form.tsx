@@ -6,12 +6,13 @@ import { useRef } from "react";
 
 import { createTripAction } from "./actions";
 
-export function NewTripForm() {
+export function NewTripForm({ focus }: { focus: boolean }) {
   const ref = useRef<HTMLFormElement>(null);
   return (
-    <form ref={ref} action={createTripAction} className="new-trip-form">
+    <form data-sensitive ref={ref} action={createTripAction} className="new-trip-form">
       <input
         name="title"
+        autoFocus={focus}
         required
         maxLength={80}
         placeholder="行程名称，如：大理 5 日"

@@ -11,7 +11,7 @@ import "./reminder-panel.css";
 
 import { runReminderNowAction, saveReminderSettingsAction, testReminderAction, type DocumentChannelSelection } from "../reminders-actions";
 
-type SettingsView = { enabled: boolean; hour: number; lastSentDate: string | null };
+type SettingsView = { days?: number[]; enabled: boolean; hour: number; lastSentDate: string | null };
 
 type ChannelsSummaryView = {
   bark: { enabled: boolean; local: boolean; configured: boolean; host: string; useProxy: boolean };
@@ -43,7 +43,7 @@ const SKIP_REASONS: Record<string, string> = {
   hour_mismatch: "未到提醒时刻（北京时间）",
   already_sent_today: "今日已推送",
   channels_unavailable: "证件夹没有可用推送渠道：请至少选择一个渠道，并在「全局推送渠道」页启用且配置该渠道",
-  no_due_documents: "没有 30 天内到期的证件",
+  no_due_documents: "今天没有符合提醒计划的证件",
   due: "已到提醒时刻",
 };
 
@@ -61,6 +61,7 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
   const [selection, setSelection] = useState<DocumentChannelSelection>(initialSelection);
   const [savedSelection, setSavedSelection] = useState<DocumentChannelSelection>(initialSelection);
   const [settings, setSettings] = useState<SettingsView>(initialSettings);
+  const [days, setDays] = useState(initialSettings.days?.join(", ") ?? "");
   const [savedSettings, setSavedSettings] = useState<SettingsView>(initialSettings);
   const [message, setMessage] = useState<{ target: "schedule" | "channels"; tone: "ok" | "error"; text: string } | null>(null);
   const [lastRun, setLastRun] = useState<RunView | null>(null);
@@ -71,13 +72,14 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
     setMessage(null);
     startSave(async () => {
       try {
-        const res = await saveReminderSettingsAction(settings.enabled, settings.hour, selection);
+        const res = await saveReminderSettingsAction(settings.enabled, settings.hour, selection, days);
         if (!res.ok) {
           setMessage({ target, tone: "error", text: res.error });
           return;
         }
         setSettings(res.settings);
         setSavedSettings(res.settings);
+        setDays(res.settings.days?.join(", ") ?? "");
         setSelection(res.selection);
         setSavedSelection(res.selection);
         showToast("证件夹提醒设置和推送渠道已保存。");
@@ -119,7 +121,7 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
   const pending = saving || running;
   const channelKeys = ["bark", "feishu", "telegram"] as const;
   const selectionDirty = channelKeys.some((key) => selection[key] !== savedSelection[key]);
-  const scheduleDirty = settings.enabled !== savedSettings.enabled || settings.hour !== savedSettings.hour || selectionDirty;
+  const scheduleDirty = days !== (savedSettings.days?.join(", ") ?? "") || settings.enabled !== savedSettings.enabled || settings.hour !== savedSettings.hour || selectionDirty;
   const channels = initialChannels;
   const anySelected = channelKeys.some((key) => selection[key]);
   const anyAvailable = channelKeys.some((key) => selection[key] && channels[key].enabled && channels[key].configured);
@@ -130,7 +132,7 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
         <div className="reminder-panel-heading">
           <div>
             <h2 id="reminder-schedule-title">提醒计划</h2>
-            <p>每天检查一次 30 天内到期的证件，合并为一条消息推送。</p>
+            <p>每天检查符合提醒计划的证件，合并为一条消息推送。</p>
           </div>
           <span className={`reminder-pill ${settings.enabled ? "is-on" : "is-muted"}`}>
             <span aria-hidden="true" />{scheduleDirty ? "修改待保存" : settings.enabled ? "提醒已开启" : "提醒已关闭"}
@@ -160,6 +162,11 @@ export function RemindersSettings({ initialSettings, initialChannels, initialSel
           </label>
         </div>
 
+        <label className="reminder-field">
+          <span>提前提醒天数</span>
+          <input className="docs-days-input" value={days} disabled={pending} placeholder="180, 90, 30, 7" onChange={(e) => setDays(e.target.value)} />
+          <small>用逗号分隔，仅在指定天数提醒。0 表示到期当天。留空则在到期前 30 天至当天每日提醒。</small>
+        </label>
         <div className="reminder-schedule-footer">
           <p className="reminder-last-sent"><span className="reminder-clock" aria-hidden="true">◷</span> 上次推送：{settings.lastSentDate ?? "暂无记录"}{scheduleDirty ? <span className="reminder-dirty">提醒计划未保存</span> : null}</p>
           <div className="reminder-actions">

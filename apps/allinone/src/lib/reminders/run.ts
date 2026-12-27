@@ -26,6 +26,8 @@ import {
   type ChannelSender,
 } from "@/lib/documents/reminders-run";
 
+import { addTask, claimSnoozed } from './tasks';
+import { claimResend } from './history';
 import { ALERT_TITLE, REMINDERS_TITLE, buildChannelMessage, sendTelegramPhoto } from "./dispatch";
 import { scheduledAtOf, computeDue, type ScheduleLike } from "./schedules";
 import {
@@ -127,7 +129,7 @@ function describeMissed(missed: true | { skipped: number; fromMs: number; toMs: 
 }
 
 type DeliveryEntry = {
-  schedule: ScheduleLike;
+  schedule: Pick<ScheduleLike, 'id' | 'reminderId'>;
   text: string;
   scheduledAtMs: number;
   catchup: boolean;
@@ -140,6 +142,7 @@ async function deliver(
   entry: DeliveryEntry,
   config: ChannelConfig,
   opts: RemindersRunOptions,
+  only?: string[],
 ): Promise<{ aggregate: string; channels: ChannelSendResult[] }> {
   const sender = opts.channelSender ?? defaultChannelSender;
   const photoSender = opts.photoSender ?? defaultPhotoSender;
@@ -149,6 +152,7 @@ async function deliver(
   const { title, body } = buildChannelMessage({ text, imageCount: images.length }, entry.catchup);
   const results: ChannelSendResult[] = [];
   for (const name of enabledChannels(config)) {
+    if (only && !only.includes(name)) continue;
     let outcome: SendOutcome;
     try {
       if (name === "Telegram" && images.length > 0) {
@@ -164,7 +168,7 @@ async function deliver(
         outcome = await sender(config, name, title, body);
       }
     } catch (error) {
-      outcome = { status: "失败", error: error instanceof Error ? error.message : "发送异常" };
+      outcome = { status: "不确定", error: error instanceof Error ? error.message : "发送异常" };
     }
     results.push({ name, status: outcome.status, error: outcome.error });
   }
@@ -198,14 +202,25 @@ async function deliverOne(
   }
 
   const summary = errorSummary(channels) || aggregate;
-  if (entry.retryCount < 2) {
-    const delayMs = entry.retryCount === 0 ? 60_000 : 300_000;
-    setScheduleRetry(db, entry.schedule.id, {
+  const delayMs = entry.retryCount === 0 ? 60_000 : 300_000;
+  // 网络等待期间用户可能已完成、跳过或推迟本次待办，不再排入重试。
+  const cancelled = db.transaction(() => {
+    if (db.prepare(`SELECT 1 FROM reminder_tasks WHERE schedule_id=? AND scheduled_at=?
+      AND (state<>'pending' OR snooze_until IS NOT NULL)`).get(entry.schedule.id, scheduledIso)) return true;
+    if (entry.retryCount < 2) setScheduleRetry(db, entry.schedule.id, {
       retryAt: nowMs + delayMs,
       retryCount: entry.retryCount + 1,
       scheduledAt: entry.scheduledAtMs,
       catchup: entry.catchup,
     });
+    return false;
+  }).immediate();
+  if (cancelled) {
+    const detail = `投递失败（${summary}），本次待办已处理，停止重试`;
+    logFire(db, { scheduleId: entry.schedule.id, scheduledAt: scheduledIso, status: 'failed', detail, channelResults: channels, attemptedAt: iso(nowMs) });
+    return { ...base, status: aggregate, action: 'failed', detail };
+  }
+  if (entry.retryCount < 2) {
     logFire(db, {
       scheduleId: entry.schedule.id,
       scheduledAt: scheduledIso,
@@ -267,7 +282,7 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
   const config = globalConfig ? filterModuleChannels(globalConfig, current) : null;
   const canSend = config !== null && enabledChannels(config).length > 0;
   // 读取渠道之后才领取任务。常规触发与重试同样先落库再投递，并发 tick 不能重复领取。
-  const { due, retryDue, textById, missedCount } = db.transaction(() => {
+  const { due, retryDue, snoozed, textById, missedCount } = db.transaction(() => {
     clearDeliveredRetries(db);
     // 每个调度只有一个重试位置，旧重试结束后再推进下一槽位，避免互相覆盖。
     const rows = listRunSchedules(db, true);
@@ -288,12 +303,14 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
       });
       if (!dueIds.has(u.id)) missedCount++;
     }
-    return { due, retryDue, textById: byId, missedCount };
+    if (canSend) for (const item of due) addTask(db, item.schedule.id, scheduledAtOf(item.schedule) ?? now);
+    const snoozed = canSend ? claimSnoozed(db, now) : [];
+    return { due, retryDue, snoozed, textById: byId, missedCount };
   }).immediate();
   const emptyResult: RemindersTickResult = {
     ran: false,
     reason: "",
-    dueCount: due.length + retryDue.length,
+    dueCount: due.length + retryDue.length + snoozed.length,
     delivered: 0,
     catchupCount: 0,
     missedCount,
@@ -306,6 +323,19 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
   let delivered = 0;
   let catchupCount = 0;
   let retryScheduled = 0;
+
+  // 稍后提醒独立投递，不占用重复计划的重试位置。
+  for (const task of snoozed) {
+    const { scheduleId, reminderId, text } = task;
+    const { aggregate, channels } = await deliver(db, {
+      schedule: { id: scheduleId, reminderId }, text, scheduledAtMs: Date.parse(task.at), catchup: false, retryCount: 0,
+    }, config, opts);
+    const status = aggregate === '成功' ? 'sent' : aggregate === '失败' ? 'failed' : 'partial';
+    const detail = `稍后提醒 · ${errorSummary(channels) || aggregate}`;
+    logFire(db, { reminderId, scheduleId, scheduledAt: task.at, attemptedAt: iso(now), status, detail, channelResults: channels });
+    dispatches.push({ scheduleId, reminderId, status: aggregate, action: status, detail, channels });
+    if (status !== 'failed') delivered++;
+  }
 
   for (const d of due) {
     const entry: DeliveryEntry = {
@@ -340,7 +370,7 @@ export async function runRemindersTick(opts: RemindersRunOptions = {}): Promise<
   return {
     ran: true,
     reason: "",
-    dueCount: due.length + retryDue.length,
+    dueCount: due.length + retryDue.length + snoozed.length,
     delivered,
     catchupCount,
     missedCount,
@@ -368,20 +398,7 @@ export async function sendReminderTest(
   const { aggregate, channels } = await deliver(
     db,
     {
-      schedule: {
-        id: schedule?.id ?? -1,
-        reminderId,
-        kind: schedule?.kind ?? "once",
-        at: null,
-        startAt: null,
-        intervalSeconds: null,
-        total: null,
-        sent: 0,
-        cron: null,
-        nextAt: null,
-        enabled: true,
-        missedAt: null,
-      },
+      schedule: { id: schedule?.id ?? -1, reminderId },
       text: reminder.text,
       scheduledAtMs: now,
       catchup: false,
@@ -391,6 +408,7 @@ export async function sendReminderTest(
     opts,
   );
   logFire(db, {
+    reminderId,
     scheduleId: schedule?.id ?? -1,
     scheduledAt: iso(now),
     status: aggregate === "成功" ? "sent" : aggregate === "失败" ? "failed" : "partial",
@@ -399,6 +417,26 @@ export async function sendReminderTest(
     attemptedAt: iso(now),
   });
   return { ok: true, aggregate, channels };
+}
+
+export async function resendFailed(reminderId: number, logId: number, opts: RemindersRunOptions = {}) {
+  const db = opts.db ?? getRemindersDB();
+  const global = await (opts.channelsConfig ?? defaultChannelsConfig())();
+  const policy = getModulePolicy(db, 'reminders');
+  const reminder = getReminder(db, reminderId);
+  if (!global || !policy.enabled || !reminder?.enabled) throw new Error('请先启用提醒和推送渠道');
+  const config = filterModuleChannels(global, policy);
+  const now = opts.nowMs ?? Date.now();
+  const { id, names, log } = db.transaction(() => claimResend(db, reminderId, logId, enabledChannels(config), now)).immediate();
+  const { channels } = await deliver(db, {
+    schedule: { id: log.scheduleId, reminderId }, text: reminder.text, scheduledAtMs: Date.parse(log.scheduledAt), catchup: true, retryCount: 0,
+  }, config, opts, names);
+  // 保留未参与补发的渠道状态，下一次只能继续补发明确失败的渠道。
+  const results = log.channelResults.map(c => channels.find(sent => sent.name === c.name) ?? c);
+  const status = results.every(c => c.status === '成功') ? 'sent' : results.every(c => c.status === '失败') ? 'failed' : 'partial';
+  const detail = `手动补发 ${names.join('、')} · ${errorSummary(channels) || '成功'}（各渠道最新状态）`;
+  db.prepare('UPDATE reminder_fire_log SET status=?,detail=?,channel_results=? WHERE id=?').run(status, detail, JSON.stringify(results), id);
+  return detail;
 }
 
 // —— 应用内调度器：每 30 秒 tick 一次 ——

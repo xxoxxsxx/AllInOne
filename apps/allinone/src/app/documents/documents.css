@@ -1226,6 +1226,58 @@
   }
 }
 
+.docs-view-text {
+  width: auto;
+  padding-inline: 10px;
+  font-size: 14px;
+}
+
+.docs-validity h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.docs-validity .docs-archive-list {
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+}
+
+.docs-validity .docs-archive-item {
+  min-height: 44px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.docs-validity strong {
+  color: var(--text);
+  margin-right: auto;
+}
+
+.docs-privacy-hint,
+html[data-privacy='true'] .docs-private-control,
+html[data-privacy='true'] .docs-file-grid {
+  display: none;
+}
+
+html[data-privacy='true'] .docs-privacy-hint {
+  display: block;
+}
+
+html[data-privacy='true'] .docs-lightbox img,
+html[data-privacy='true'] .docs-number > span {
+  visibility: hidden;
+}
+
+@media (max-width: 560px) {
+  .docs-view-toggle { width: 100%; flex-wrap: wrap; }
+  .docs-view-btn { flex-grow: 1; min-height: 44px; }
+  .docs-filters select, .docs-search { min-width: 0; max-width: 100%; }
+  .docs-validity strong { width: 100%; }
+}
+
 /* ---- 动效 ---- */
 @media (prefers-reduced-motion: reduce) {
   .docs-card {

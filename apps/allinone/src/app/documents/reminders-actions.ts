@@ -73,11 +73,11 @@ export async function getReminderSettingsAction(): Promise<ReminderActionResult>
 }
 
 /** 保存提醒开关与时刻（Asia/Shanghai 小时 0–23）。 */
-export async function saveReminderSettingsAction(enabled: boolean, hour: number, selection?: DocumentChannelSelection): Promise<ReminderActionResult> {
+export async function saveReminderSettingsAction(enabled: boolean, hour: number, selection?: DocumentChannelSelection, days?: string): Promise<ReminderActionResult> {
   try {
     const db = getDocumentsDB();
     const settings = db.transaction(() => {
-      const saved = saveReminderSettings(db, { enabled: enabled === true, hour });
+      const saved = saveReminderSettings(db, { enabled: enabled === true, hour, days });
       if (selection) saveModulePolicy(db, "documents", {
         enabled: true, bark: selection.bark === true,
         feishu: selection.feishu === true, telegram: selection.telegram === true,

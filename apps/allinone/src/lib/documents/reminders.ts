@@ -16,6 +16,7 @@ export const REMINDER_TITLE = "证件到期提醒";
 export const REMINDER_DEFAULT_HOUR = 9;
 
 export type ReminderSettings = {
+  days?: number[];
   enabled: boolean;
   hour: number;
   lastSentDate: string | null;
@@ -38,6 +39,7 @@ export function ensureReminderSchema(db: Database.Database): void {
       last_sent_date TEXT
     );
     INSERT OR IGNORE INTO reminder_settings(id) VALUES(1);
+    CREATE TABLE IF NOT EXISTS reminder_days (days INTEGER PRIMARY KEY CHECK(days >= 0));
   `);
 }
 
@@ -48,7 +50,9 @@ export function getReminderSettings(db: Database.Database): ReminderSettings {
     | { enabled: number; hour: number; last_sent_date: string | null }
     | undefined;
   if (!r) return { enabled: false, hour: REMINDER_DEFAULT_HOUR, lastSentDate: null };
+  const days = db.prepare(`SELECT days FROM reminder_days ORDER BY days DESC`).pluck().all() as number[];
   return {
+    ...(days.length ? { days } : {}),
     enabled: Number(r.enabled) === 1,
     hour: normalizeHour(r.hour),
     lastSentDate: r.last_sent_date ?? null,
@@ -56,14 +60,22 @@ export function getReminderSettings(db: Database.Database): ReminderSettings {
 }
 
 /** 保存开关与时刻；hour 必须是 0–23 的整数。返回保存后的完整设置。 */
-export function saveReminderSettings(db: Database.Database, input: { enabled: boolean; hour: number }): ReminderSettings {
+export function saveReminderSettings(db: Database.Database, input: { enabled: boolean; hour: number; days?: string }): ReminderSettings {
   const hour = normalizeHour(input.hour);
+  const days = input.days?.trim().split(/[,，、/\s]+/).filter(Boolean);
+  if (days && ((input.days?.trim() && !days.length) || days.some((v) => !/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))))) {
+    throw new Error("提前天数须为非负整数，请用逗号分隔");
+  }
   ensureReminderSchema(db);
-  db.prepare(
-    `INSERT INTO reminder_settings(id,enabled,hour,last_sent_date) VALUES(1,?,?,NULL)
-     ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, hour=excluded.hour`,
-  ).run(input.enabled === true ? 1 : 0, hour);
-  return getReminderSettings(db);
+  return db.transaction(() => {
+    db.prepare(`UPDATE reminder_settings SET enabled=?,hour=? WHERE id=1`).run(input.enabled === true ? 1 : 0, hour);
+    if (days) {
+      db.prepare(`DELETE FROM reminder_days`).run();
+      const insert = db.prepare(`INSERT OR IGNORE INTO reminder_days(days) VALUES(?)`);
+      for (const day of days) insert.run(Number(day));
+    }
+    return getReminderSettings(db);
+  })();
 }
 
 /** 记录（或清除）当日已推送标记；仅在推送确认送达后调用。 */
@@ -105,15 +117,13 @@ export function reminderDue(
 
 // —— 选取与消息 —— 
 
-/** 只选「即将到期」的证件：daysLeft ∈ [0, 30]；排除已过期 / 尚未生效 / 无到期日 / 还早。 */
-export function selectExpiringDocuments(docs: DocumentRecord[]): DocumentRecord[] {
+/** 未配置节点时保留原有 30 天窗口。 */
+export function selectExpiringDocuments(docs: DocumentRecord[], days?: number[]): DocumentRecord[] {
   return docs
     .filter(
       (d) =>
-        d.status === "expiring" &&
-        d.daysLeft !== null &&
-        d.daysLeft >= 0 &&
-        d.daysLeft <= EXPIRY_WARN_DAYS,
+        d.daysLeft !== null && d.daysLeft >= 0 &&
+        (days?.length ? days.includes(d.daysLeft) : d.status === "expiring" && d.daysLeft <= EXPIRY_WARN_DAYS),
     )
     .sort((a, b) => (a.daysLeft as number) - (b.daysLeft as number) || a.title.localeCompare(b.title, "zh-Hans-CN"));
 }
@@ -133,7 +143,8 @@ export function buildReminderMessage(docs: DocumentRecord[]): { title: string; b
     list.push(doc);
     groups.set(holder, list);
   }
-  const lines: string[] = [`共有 ${docs.length} 份证件将在 ${EXPIRY_WARN_DAYS} 天内到期：`];
+  const horizon = docs.reduce((max, d) => Math.max(max, d.daysLeft ?? 0), EXPIRY_WARN_DAYS);
+  const lines: string[] = [`共有 ${docs.length} 份证件将在 ${horizon} 天内到期：`];
   for (const [holder, list] of groups) {
     lines.push(`【${holder}】`);
     for (const doc of list) {

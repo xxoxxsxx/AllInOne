@@ -1,0 +1,22 @@
+.backups { display: grid; gap: 18px; font-variant-numeric: tabular-nums; }
+.backups > .ui-heading, .backups .ui-rail h2 { margin: 0; }
+.backups p, .backups dt, .backups thead { margin: 0; color: var(--ui-muted); font-size: var(--ui-caption-size); line-height: 1.65; }
+.backups a { color: var(--ui-accent); text-decoration: underline; }
+.backups dl { display: grid; gap: 12px; margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.backups dl div { padding: 12px; border-radius: 10px; background: var(--ui-subtle); }
+.backups dd { margin: 4px 0 0; font-weight: 600; }
+.backups .backup-ok { color: var(--ui-success); }
+.backups .backup-error, .backups .backup-warning { color: var(--ui-danger); }
+.backups table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--ui-label-size); }
+.backups :is(th,td) { padding: 10px 2px; text-align: right; border-bottom: 1px solid var(--ui-border); }
+.backups th:first-child { text-align: left; }
+.backups :is(dl,table) + p, .backups form p { margin-top: 10px; }
+.backups button { min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: 10px; color: var(--ui-on-action); background: var(--ui-action); font-weight: 600; cursor: pointer; }
+.backups .backup-secondary { width: 100%; color: var(--ui-text); background: var(--ui-subtle); border-color: var(--ui-border); }
+.backups button:disabled { opacity: .6; cursor: default; }
+@container workspace (max-width: 540px) {
+  .backups :is(form,button) { width: 100%; }
+  .backups dl { gap: 6px; }
+  .backups dl div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; }
+  .backups dd { margin: 0; font-size: 14px; }
+}

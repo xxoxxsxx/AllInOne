@@ -103,10 +103,27 @@ export function WatchFilter() {
   useEffect(() => {
     const search = document.querySelector<HTMLInputElement>("#stock-search");
     const filter = document.querySelector<HTMLSelectElement>("#stock-filter");
-    if (!search || !filter) return;
+    const group = document.querySelector<HTMLSelectElement>('#stock-group');
+    const all = document.querySelector<HTMLInputElement>('#stock-select-all');
+    const selected = document.querySelector<HTMLElement>('#selected-count');
+    const batch = document.querySelector<HTMLFormElement>('#stock-batch');
+    if (!search || !filter || !group || !all || !batch) return;
     const rows = Array.from(document.querySelectorAll<HTMLElement>(".watch-item"));
     const count = document.querySelector<HTMLElement>("#stock-count");
     const empty = document.querySelector<HTMLElement>("#no-stock-match");
+    const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('input[form="stock-batch"]'));
+    const sync = () => {
+      const visible = boxes.filter(box => !box.disabled);
+      const size = visible.filter(box => box.checked).length;
+      all.checked = size > 0 && size === visible.length;
+      all.indeterminate = size > 0 && size < visible.length;
+      if (selected) selected.textContent = `已选 ${size} 只`;
+      batch.querySelectorAll('button').forEach(button => { button.disabled = !size; });
+    };
+    const selectAll = () => {
+      boxes.forEach(box => { box.checked = !box.disabled && all.checked; });
+      sync();
+    };
     const update = () => {
       const query = search.value.trim().toLocaleLowerCase();
       let visible = 0;
@@ -118,20 +135,35 @@ export function WatchFilter() {
           (filter.value === "active" && row.dataset.enabled === "true" && !capped) ||
           (filter.value === "paused" && row.dataset.enabled === "false") ||
           (filter.value === "capped" && capped);
-        row.hidden = !matches || !status;
+        row.hidden = !matches || !status || (!!group.value && group.value !== row.dataset.group);
+        const box = row.querySelector<HTMLInputElement>('input[form="stock-batch"]');
+        if (box) {
+          box.disabled = row.hidden;
+          if (row.hidden) box.checked = false;
+        }
         if (!row.hidden) visible++;
       }
+      sync();
       if (count) count.textContent = `显示 ${visible} / ${rows.length} 只`;
       if (empty) empty.hidden = visible !== 0;
     };
+    const afterReset = () => queueMicrotask(sync);
+    batch.addEventListener('reset', afterReset);
+    group.addEventListener('change', update);
+    all.addEventListener('change', selectAll);
+    boxes.forEach(box => box.addEventListener('change', sync));
     search.addEventListener("input", update);
     filter.addEventListener("change", update);
     update();
     return () => {
+      batch.removeEventListener('reset', afterReset);
+      group.removeEventListener('change', update);
+      all.removeEventListener('change', selectAll);
+      boxes.forEach(box => box.removeEventListener('change', sync));
       search.removeEventListener("input", update);
       filter.removeEventListener("change", update);
     };
-  }, []);
+  });
   return null;
 }
 

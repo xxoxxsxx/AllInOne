@@ -10,6 +10,7 @@ import path from "node:path";
 import { dataDir } from "@/lib/data-dir";
 import { detectPlatform } from "./platforms";
 import { parsePlaceLines } from "./planning";
+import { bookingTypes, emptyPreparation, type Preparation } from "./preparation";
 
 export const TRAVEL_SCHEMA_VERSION = 4;
 
@@ -54,6 +55,7 @@ export type RouteStyle = {
 
 export type Trip = {
   id: number;
+  preparation?: Preparation;
   title: string;
   description: string;
   startDate: string;
@@ -106,6 +108,11 @@ export function openTravelDB(dir?: string, file = ":memory:"): Database.Database
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
+  // 独立扩展表与 v4 核心表兼容，旧行程按需创建记录。
+  db.exec(`CREATE TABLE IF NOT EXISTS trip_preparations (
+    trip_id INTEGER PRIMARY KEY REFERENCES trips(id) ON DELETE CASCADE,
+    preparation TEXT NOT NULL
+  )`);
   return db;
 }
 
@@ -298,8 +305,9 @@ function rowToPlace(
 }
 
 export function getTrip(db: Database.Database, tripId: number): Trip | null {
-  const trip = db.prepare(`SELECT id,title,description,start_date,updated_at FROM trips WHERE id=?`).get(tripId) as
-    | { id: number; title: string; description: string; start_date: string; updated_at: string }
+  const trip = db.prepare(`SELECT id,title,description,start_date,updated_at,preparation FROM trips
+    LEFT JOIN trip_preparations ON trip_id=trips.id WHERE trips.id=?`).get(tripId) as
+    | { id: number; title: string; description: string; start_date: string; updated_at: string; preparation: string | null }
     | undefined;
   if (!trip) return null;
 
@@ -328,6 +336,7 @@ export function getTrip(db: Database.Database, tripId: number): Trip | null {
 
   return {
     id: trip.id,
+    preparation: trip.preparation ? JSON.parse(trip.preparation) : emptyPreparation(),
     title: trip.title,
     description: trip.description,
     startDate: trip.start_date,
@@ -403,6 +412,58 @@ export function updateTrip(db: Database.Database, tripId: number, patch: { title
   const description = patch.description !== undefined ? textField(patch.description, "行程简介", 200) : cur.description;
   const startDate = patch.startDate !== undefined ? dateField(patch.startDate) : cur.start_date;
   db.prepare(`UPDATE trips SET title=?,description=?,start_date=?,updated_at=? WHERE id=?`).run(title, description, startDate, now(), tripId);
+}
+
+export function savePreparation(db: Database.Database, tripId: number, input: Preparation): void {
+  const plan = emptyPreparation();
+  for (const type of bookingTypes) plan.bookings[type] = textField(input.bookings[type], type, 4000);
+  if (!Array.isArray(input.packing) || !Array.isArray(input.expenses) || input.packing.length > 500 || input.expenses.length > 500) {
+    throw new Error("行李和支出各限 500 条");
+  }
+  const amount = (value: string) => {
+    if (typeof value !== "string" || !/^\d{1,9}(\.\d{1,2})?$/.test(value)) throw new Error("金额需为非负数，整数最多九位，小数最多两位");
+    return value;
+  };
+  const name = (value: string) => {
+    const label = textField(value, "项目名称", 100);
+    if (!label) throw new Error("请填写项目名称或移除空行");
+    return label;
+  };
+  plan.budget = input.budget === "" ? "" : amount(input.budget);
+  plan.packing = input.packing.map(item => ({ name: name(item.name), packed: item.packed === true }));
+  plan.expenses = input.expenses.map(item => ({ name: name(item.name), amount: amount(item.amount) }));
+  db.transaction(() => {
+    db.prepare(`INSERT INTO trip_preparations(trip_id,preparation) VALUES(?,?)
+      ON CONFLICT(trip_id) DO UPDATE SET preparation=excluded.preparation`).run(tripId, JSON.stringify(plan));
+    touchTrip(db, tripId);
+  })();
+}
+
+export function copyTrip(db: Database.Database, sourceId: number): number {
+  return db.transaction(() => {
+    const source = getTrip(db, sourceId);
+    if (!source) throw new Error("行程不存在");
+    const id = createTrip(db, { title: `${source.title.slice(0, 76)}（副本）`, description: source.description });
+    db.prepare(`DELETE FROM trip_days WHERE trip_id=?`).run(id);
+    const places = new Map<number, number>();
+    const copyPlace = (place: Place, dayId: number | null) => {
+      const newId = addPlace(db, id, dayId, place.name, place);
+      places.set(place.id, newId);
+      for (const link of place.links) addLink(db, newId, link.url, link.title);
+    };
+    for (const day of source.days) {
+      const dayId = addDay(db, id, day.title);
+      for (const place of day.places) copyPlace(place, dayId);
+    }
+    for (const place of source.loose) copyPlace(place, null);
+    for (const leg of source.transports) addTransport(db, id, places.get(leg.fromPlaceId)!, places.get(leg.toPlaceId)!, leg);
+    for (const style of source.routeStyles) setRouteColor(db, id, places.get(style.fromPlaceId)!, places.get(style.toPlaceId)!, style.color);
+    const plan = emptyPreparation();
+    plan.budget = source.preparation?.budget ?? "";
+    plan.packing = source.preparation?.packing.map(({ name }) => ({ name, packed: false })) ?? [];
+    savePreparation(db, id, plan);
+    return id;
+  }).immediate();
 }
 
 export function deleteTrip(db: Database.Database, tripId: number): string[] {

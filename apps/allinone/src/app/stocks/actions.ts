@@ -46,6 +46,20 @@ export async function stockAddAction(fd: FormData): Promise<void> {
   }
 }
 
+export async function stockBatchAction(fd: FormData): Promise<void> {
+  const ids = [...new Set(fd.getAll('stock').map(Number))];
+  const op = str(fd, 'op');
+  if (!ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1)) goHome({ error: '请先勾选股票' });
+  if (op !== 'pause' && op !== 'enable') goHome({ error: '操作无效' });
+  const db = getDB();
+  const update = db.prepare(`UPDATE stocks SET enabled=? WHERE id=?`);
+  db.transaction(() => {
+    for (const id of ids) update.run(op === 'enable' ? 1 : 0, id);
+  })();
+  revalidatePath('/');
+  revalidatePath('/stocks');
+}
+
 export async function stockUpdateAction(fd: FormData): Promise<void> {
   const db = getDB();
   const id = str(fd, "id");
@@ -59,10 +73,15 @@ export async function stockUpdateAction(fd: FormData): Promise<void> {
   } catch (e) {
     goStock(id, { error: e instanceof Error ? e.message : "输入无效" }, "stock-settings");
   }
+  const group = str(fd, 'group').trim();
+  const rank = Number(str(fd, 'rank'));
+  if (group.length > 32 || !Number.isInteger(rank) || rank < 0 || rank > 9999) {
+    goStock(id, { error: '分组最多 32 字，排序须为 0～9999 的整数' }, 'stock-settings');
+  }
   const old = db.prepare(`SELECT symbol FROM stocks WHERE id=?`).get(id) as { symbol: string } | undefined;
   if (!old) redirect("/stocks/error/404");
   try {
-    db.prepare(`UPDATE stocks SET symbol=?,note=?,enabled=? WHERE id=?`).run(symbol, note, enabled ? 1 : 0, id);
+    db.prepare(`UPDATE stocks SET symbol=?,note=?,enabled=?,group_name=?,sort_rank=? WHERE id=?`).run(symbol, note, enabled ? 1 : 0, group, rank, id);
     if (old.symbol !== symbol) {
       // 修改代码会重新启用所有档位提醒（generation+1、清空已提醒状态）。
       db.prepare(`UPDATE levels SET generation=generation+1,alerted_generation=NULL,last_attempt='' WHERE stock_id=?`).run(id);
@@ -122,7 +141,7 @@ export async function levelToggleQuietAction(_prev: string | null, fd: FormData)
 }
 
 // —— 档位 ——
-function levelFields(fd: FormData): { side: string; target: string; note: string; limit: number } {
+function levelFields(fd: FormData) {
   const side = str(fd, "side");
   if (side !== "buy" && side !== "sell" && side !== "review") throw new Error("方向无效");
   const target = parseTarget(str(fd, "target"));
@@ -136,7 +155,9 @@ function levelFields(fd: FormData): { side: string; target: string; note: string
       throw new Error("档位提醒上限须为 1～1000 次，或留空继承时段默认值");
     }
   }
-  return { side, target, note, limit };
+  const cooldown = Number(str(fd, 'cooldown'));
+  if (!Number.isInteger(cooldown) || cooldown < 0 || cooldown > 10080) throw new Error('冷却时间须为 0～10080 分钟');
+  return { side, target, note, limit, cooldown };
 }
 
 export async function levelAddAction(fd: FormData): Promise<void> {
@@ -149,8 +170,8 @@ export async function levelAddAction(fd: FormData): Promise<void> {
   } catch (e) {
     goStock(stockID, { error: e instanceof Error ? e.message : "输入无效" }, "add-level");
   }
-  db.prepare(`INSERT INTO levels(stock_id,side,target,note,max_alerts,uid) VALUES(?,?,?,?,?,lower(hex(randomblob(16))))`)
-    .run(stockID, fields.side, fields.target, fields.note, fields.limit);
+  db.prepare(`INSERT INTO levels(stock_id,side,target,note,max_alerts,cooldown_enabled,cooldown,uid) VALUES(?,?,?,?,?,?,?,lower(hex(randomblob(16))))`)
+    .run(stockID, fields.side, fields.target, fields.note, fields.limit, Number(!!fields.cooldown), fields.cooldown || 60);
   revalidatePath(`/stocks/${stockID}`);
   revalidatePath("/");
   goStock(stockID, { flash: "level_added" }, "add-level");
@@ -166,8 +187,9 @@ export async function levelUpdateAction(fd: FormData): Promise<void> {
   } catch (e) {
     goStock(stockID, { error: e instanceof Error ? e.message : "输入无效" }, `level-${levelID}`);
   }
-  const res = db.prepare(`UPDATE levels SET side=?,target=?,note=?,max_alerts=? WHERE id=? AND stock_id=?`)
-    .run(fields.side, fields.target, fields.note, fields.limit, levelID, stockID);
+  const res = db.prepare(`UPDATE levels SET last_attempt=CASE WHEN side!=? OR target!=? OR cooldown_enabled=0 OR ?=0 THEN '' ELSE last_attempt END,
+    side=?,target=?,note=?,max_alerts=?,cooldown_enabled=?,cooldown=? WHERE id=? AND stock_id=?`)
+    .run(fields.side, fields.target, fields.cooldown, fields.side, fields.target, fields.note, fields.limit, Number(!!fields.cooldown), fields.cooldown || 60, levelID, stockID);
   if (Number(res.changes) === 0) redirect("/stocks/error/404");
   revalidatePath(`/stocks/${stockID}`);
   revalidatePath("/");

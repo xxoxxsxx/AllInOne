@@ -18,9 +18,9 @@ import {
   setReminderEnabled,
   updateReminder,
   type ReminderInput,
-  type ScheduleInput,
 } from "@/lib/reminders/store";
-import { sendReminderTest } from "@/lib/reminders/run";
+import { changeTask, type TaskAction } from '@/lib/reminders/tasks';
+import { resendFailed, sendReminderTest } from "@/lib/reminders/run";
 import type { ChannelSendResult } from "@/lib/documents/reminders-run";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -56,7 +56,8 @@ export async function saveReminderAction(payload: SaveReminderPayload, fd: FormD
     const input: ReminderInput = {
       text: typeof payload?.text === "string" ? payload.text : "",
       enabled: payload?.enabled !== false,
-      schedules: Array.isArray(payload?.schedules) ? payload.schedules : [],
+      todo: payload?.todo === true,
+      schedules: Array.isArray(payload?.schedules) ? payload.schedules : undefined,
     };
     const db = getRemindersDB();
     const editId =
@@ -80,6 +81,22 @@ export async function saveReminderAction(payload: SaveReminderPayload, fd: FormD
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function taskAction(id: number, action: TaskAction): Promise<ActionResult> {
+  try {
+    changeTask(getRemindersDB(), num(id), action);
+    revalidate();
+    return { ok: true };
+  } catch (e) { return fail(e); }
+}
+
+export async function resendAction(id: number, logId: number) {
+  try {
+    const detail = await resendFailed(num(id), num(logId));
+    revalidate();
+    return { ok: true as const, detail };
+  } catch (e) { return fail(e); }
 }
 
 export async function deleteReminderAction(id: number): Promise<ActionResult> {

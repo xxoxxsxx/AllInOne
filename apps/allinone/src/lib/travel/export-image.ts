@@ -1,5 +1,6 @@
 import type { Trip } from "./db";
 import { dayDateLabel } from "./planning";
+import { bookingTypes, estimate, estimateNote, spending } from "./preparation";
 import { gcj02ToWgs84 } from "./coordinates";
 import { adjacentRoutePairs, arrowGeometry, routeColor } from "./routes";
 
@@ -67,9 +68,16 @@ export function projectPoints(points: MapPoint[], width: number, height: number)
 }
 
 export function layoutTrip(trip: Trip, measure: (text: string, size: number) => number): ExportPage[] {
+  return paginateBlocks(tripBlocks(trip, measure));
+}
+
+// 离线 HTML 由浏览器自动换行，包含私密行前信息，不进入分享长图。
+export function tripBlocks(trip: Trip, measure?: (text: string, size: number) => number): ExportBlock[] {
+  const offline = !measure;
   const blocks: ExportBlock[] = [];
   const text = (value: string, size = 28, color = "#334155") => {
-    for (const line of wrapText(value, CONTENT, s => measure(s, size))) blocks.push({ kind: "text", text: line, size, color, height: Math.ceil(size * 1.55) });
+    const lines = offline ? [value] : wrapText(value, CONTENT, s => measure(s, size));
+    for (const line of lines) blocks.push({ kind: "text", text: line, size, color, height: Math.ceil(size * 1.55) });
   };
   const gap = () => text("", 20);
   text(trip.title, 48, "#0f172a");
@@ -79,7 +87,7 @@ export function layoutTrip(trip: Trip, measure: (text: string, size: number) => 
   const groups = [...trip.days.map((day, i) => ({ title: `${day.title}  ${dayDateLabel(trip.startDate, i)}`.trim(), places: day.places })), { title: "待安排", places: trip.loose }];
   const numbered = groups.map((g, group) => ({ ...g, places: g.places.map(p => ({ ...p, label: String(++seq), group })) }));
   const all = numbered.flatMap(g => g.places);
-  if (all.length > 1000) throw new Error("地点超过 1000 个，请拆分行程后导出");
+  if (!offline && all.length > 1000) throw new Error("地点超过 1000 个，请拆分行程后导出");
   const locatedPlaces = all.filter(p => p.lat !== null && p.lng !== null && Number.isFinite(p.lat) && Number.isFinite(p.lng));
   const indexOfPlace = new Map(locatedPlaces.map((p, index) => [p.id, index]));
   const points: MapPoint[] = locatedPlaces.map(p => ({ ...gcj02ToWgs84({ lat: p.lat!, lng: p.lng! }), label: p.label, group: p.group }));
@@ -95,6 +103,7 @@ export function layoutTrip(trip: Trip, measure: (text: string, size: number) => 
   text(`已标注 ${points.length} 个地点 · 未标注 ${all.length - points.length} 个地点`, 24);
   if (points.length) blocks.push({ kind: "map", points, edges, height: 500 });
   else text("暂无坐标，以下保留完整行程内容。", 26);
+  if (offline) text(estimateNote, 24);
   numbered.forEach((g, i) => {
     if (i === numbered.length - 1 && !g.places.length) return;
     gap(); text(g.title, 36, "#0f766e");
@@ -105,29 +114,53 @@ export function layoutTrip(trip: Trip, measure: (text: string, size: number) => 
       if (p.timeLabel) text(`时间：${p.timeLabel}`);
       if (p.cost) text(`花费：¥${p.cost}`);
       if (p.address) text(`地址：${p.address}`);
+      if (offline && p.lat !== null && p.lng !== null) text(`坐标（GCJ-02）：${p.lat}, ${p.lng}`, 24);
       if (p.note) text(`备注：${p.note}`);
       for (const link of p.links) { text(`攻略：${link.title || "参考链接"}`, 26, "#0f766e"); text(link.url, 24); }
-      if (p.photos.length) blocks.push({ kind: "photos", files: p.photos.slice(0, 3).map(ph => ph.file), height: 300 });
-      if (p.photos.length > 3) text(`另有 ${p.photos.length - 3} 张照片未收录`, 24);
+      if (p.photos.length) blocks.push({ kind: "photos", files: (offline ? p.photos : p.photos.slice(0, 3)).map(ph => ph.file), height: 300 });
+      if (!offline && p.photos.length > 3) text(`另有 ${p.photos.length - 3} 张照片未收录`, 24);
       // 到下一站的交通方案（同一天内相邻；首选优先，最多列 3 个）。
       const next = g.places[pi + 1];
-      if (next) {
+      if (next && i < trip.days.length) {
+        if (offline) text(`→ ${next.name} · ${estimate(p, next)}`, 26);
         const options = trip.transports
           .filter(t => t.fromPlaceId === p.id && t.toPlaceId === next.id)
           .sort((a, b) => Number(b.preferred) - Number(a.preferred));
         if (options.length) {
-          for (const o of options.slice(0, 3)) {
+          for (const o of offline ? options : options.slice(0, 3)) {
             const preferredMark = o.preferred ? "（首选）" : "";
             const detail = [o.duration, o.cost ? `¥${o.cost}` : ""].filter(Boolean).join(" · ");
             text(`→ ${next.name}：${o.mode}${detail ? ` · ${detail}` : ""}${preferredMark}`, 26, "#0f766e");
             if (o.note) text(`　${o.note}`, 24);
           }
-          if (options.length > 3) text(`　另有 ${options.length - 3} 个交通方案未收录`, 24);
+          if (!offline && options.length > 3) text(`　另有 ${options.length - 3} 个交通方案未收录`, 24);
         }
       }
     }
   });
-  return paginateBlocks(blocks);
+  if (offline) {
+    const places = new Map(all.map(p => [p.id, p]));
+    const adjacent = new Set(trip.days.flatMap(day => day.places.slice(1).map((p, i) => `${day.places[i].id}-${p.id}`)));
+    const other = trip.transports.filter(t => !adjacent.has(`${t.fromPlaceId}-${t.toPlaceId}`));
+    if (other.length) {
+      gap(); text("其他交通备选（当前路线未采用）", 36, "#0f766e");
+      for (const t of other) {
+        text(`${places.get(t.fromPlaceId)?.name} → ${places.get(t.toPlaceId)?.name}`);
+        text([t.mode, t.preferred ? "首选" : "", t.duration, t.cost && `¥${t.cost}`, t.note].filter(Boolean).join(" · "));
+      }
+    }
+    const plan = trip.preparation;
+    if (plan) {
+      gap(); text("预订汇总", 36, "#0f766e");
+      for (const type of bookingTypes) text(`${type}：${plan.bookings[type] || "暂无"}`);
+      gap(); text("行李清单", 36, "#0f766e");
+      for (const item of plan.packing) text(`${item.packed ? "☑" : "☐"} ${item.name}`);
+      gap(); text("预算与实际花费", 36, "#0f766e");
+      text(spending(plan));
+      for (const item of plan.expenses) text(`${item.name} · ¥${item.amount}`);
+    }
+  }
+  return blocks;
 }
 
 export type ExportedImage = { blob: Blob; name: string; width: number; height: number };
@@ -149,7 +182,7 @@ async function loadPhoto(file: string, signal?: AbortSignal): Promise<ImageBitma
   signal?.addEventListener("abort", onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(`/api/travel/photos/${encodeURIComponent(file)}`, { signal: controller.signal });
+    const response = await fetch(`/api/travel/photos/${encodeURIComponent(file)}`, { signal: controller.signal, cache: "no-store" });
     if (!response.ok) throw new Error("照片读取失败");
     const blob = await response.blob();
     if (blob.size > 8 * 1024 * 1024) throw new Error("照片过大");

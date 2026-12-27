@@ -19,6 +19,9 @@ import {
   intervalToValueUnit,
   type IntervalUnit,
 } from "@/lib/reminders/constants";
+import { Calendar, onDay } from './calendar';
+import type { Attempt } from '@/lib/reminders/history';
+import type { Task, TaskAction } from '@/lib/reminders/tasks';
 import type { ScheduleInput } from "@/lib/reminders/store";
 
 import {
@@ -27,11 +30,13 @@ import {
   saveReminderAction,
   setReminderEnabledAction,
   testReminderAction,
+  taskAction,
+  resendAction,
   type SaveReminderPayload,
 } from "./actions";
 
 export type ReminderStatus = "active" | "paused" | "done" | "missed" | "retry" | "failed";
-type View = "all" | "today" | "week" | "failed" | "done";
+type View = "calendar" | "pending" | "all" | "today" | "week" | "failed" | "done";
 
 export type ScheduleCard = {
   id: number;
@@ -53,6 +58,9 @@ export type ImageCard = { id: number; storedName: string; originalName: string; 
 
 export type ReminderCard = {
   id: number;
+  todo: boolean;
+  tasks: Task[];
+  history: Attempt[];
   text: string;
   enabled: boolean;
   images: ImageCard[];
@@ -288,7 +296,7 @@ function ScheduleRowEditor({
 // —— 卡片 ——
 
 function isCompleted(card: ReminderCard): boolean {
-  return card.schedules.length > 0 && card.schedules.every((schedule) =>
+  return !card.tasks.length && card.schedules.length > 0 && card.schedules.every((schedule) =>
     !schedule.issue && !schedule.retryAt && !schedule.missedAt && (
       (schedule.kind === "once" && schedule.sent >= 1) ||
       (schedule.kind === "interval" && schedule.total !== null && schedule.sent >= schedule.total)
@@ -314,7 +322,7 @@ function scheduleSummaryLines(s: ScheduleCard): string {
       `每 ${value} ${INTERVAL_UNIT_LABELS[unit]}`,
       `共 ${s.total ?? "?"} 次（已发 ${s.sent}）`,
     ];
-    if (done) parts.push("已完成");
+    if (done) parts.push("计划已结束");
     else if (s.nextAt) parts.push(`下次 ${fmtLocal(s.nextAt)}`);
     return parts.join(" · ");
   }
@@ -326,6 +334,10 @@ function ReminderCardView({
   card,
   busy,
   onEdit,
+  onCopy,
+  onTask,
+  onResend,
+  failed,
   onToggle,
   onDelete,
   onTest,
@@ -334,6 +346,10 @@ function ReminderCardView({
   card: ReminderCard;
   busy: boolean;
   onEdit: () => void;
+  onCopy: () => void;
+  onTask: (id: number, action: TaskAction) => void;
+  onResend: (attempt: Attempt) => void;
+  failed: boolean;
   onToggle: () => void;
   onDelete: () => void;
   onTest: () => void;
@@ -343,12 +359,14 @@ function ReminderCardView({
   return (
     <article id={"reminder-" + card.id} className={`rem-card ${card.enabled ? "" : "is-paused"}`}>
       <div className="rem-card-head">
-        <span className={`rem-badge is-${displayStatus}`}>{STATUS_LABELS[displayStatus]}</span>
+        <span className={`rem-badge is-${displayStatus}`}>{card.tasks.length ? `待处理 ${card.tasks.length}` : STATUS_LABELS[displayStatus]}</span>
+        {card.todo && <small>待办</small>}
+        {!!card.tasks.length && !card.enabled && <small>已暂停</small>}
         <span className="rem-card-next">{card.nextAt ? `下次 ${fmtLocal(card.nextAt)}` : "无待触发"}</span>
       </div>
-      <p className="rem-card-text">{card.text}</p>
+      <p data-sensitive className="rem-card-text">{card.text}</p>
       {card.images.length > 0 && (
-        <div className="rem-card-images">
+        <div data-sensitive className="rem-card-images">
           {card.images.map((img) => (
             <a
               key={img.id}
@@ -369,11 +387,29 @@ function ReminderCardView({
         ))}
         {card.schedules.length === 0 && <li className="rem-muted">没有时间计划（仅可通过测试发送）</li>}
       </ul>
+      {card.tasks.map(task => <div className="rem-task" key={task.id}>
+        <strong>{fmtLocal(task.scheduledAt)} · {task.snoozeUntil ? `稍后 ${fmtLocal(task.snoozeUntil)}` : '等待手动完成'}</strong>
+        <div className="rem-card-actions">
+          {([['done','完成'],['10m','稍后 10 分钟'],['1h','稍后 1 小时'],['tomorrow','明天'],['skipped','跳过本次']] as const).map(([action,label]) =>
+            <button key={action} className={`rem-button ${action === 'done' ? 'rem-button-primary' : 'rem-button-secondary'}`}
+              disabled={busy} onClick={() => onTask(task.id, action)}>{label}</button>)}
+        </div>
+      </div>)}
+      {!!card.history.length && <details className="rem-history" open={failed || undefined}>
+        <summary>推送历史 · {failed ? '近 7 天异常' : '最近 30 次及近 7 天异常'}</summary>
+        {card.history.filter(log => !failed || log.recentIssue).map(log => <div key={log.id}>
+          <time>{fmtLocal(log.attemptedAt)}</time> · <span data-sensitive>{log.detail || log.status}</span>
+          {log.channelResults.map((c,i) => <p data-sensitive key={i}>{c.name} · {c.status} {c.error}</p>)}
+          {!!log.retry.length && <button className="rem-button rem-button-secondary" disabled={busy || !card.enabled}
+            onClick={() => onResend(log)}>补发失败渠道 · {log.retry.join('、')}</button>}
+        </div>)}
+      </details>}
       {testFeedback && (
-        <p className={`rem-feedback is-${testFeedback.ok ? "ok" : "error"}`} role="status">{testFeedback.text}</p>
+        <p data-sensitive className={`rem-feedback is-${testFeedback.ok ? "ok" : "error"}`} role="status">{testFeedback.text}</p>
       )}
       <div className="rem-card-actions">
         <button type="button" className="rem-button rem-button-secondary" onClick={onEdit} disabled={busy}>编辑</button>
+        <button type="button" className="rem-button rem-button-secondary" onClick={onCopy} disabled={busy}>用作模板</button>
         <button type="button" className="rem-button rem-button-secondary" onClick={onToggle} disabled={busy}>
           {card.enabled ? "暂停" : "启用"}
         </button>
@@ -386,7 +422,8 @@ function ReminderCardView({
 
 // —— 主组件 ——
 
-export function RemindersClient({ initialReminders, pushSettings, initialView, dayEnd }: {
+export function RemindersClient({ initialReminders, pushSettings, initialView, dayEnd, create }: {
+  create: boolean;
   initialReminders: ReminderCard[]; pushSettings: ReactNode; initialView: View; dayEnd: number;
 }) {
   const [view, setView] = useState<View>(initialView);
@@ -397,10 +434,12 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   }, [initialReminders]);
 
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(create);
+  const [todo, setTodo] = useState(false);
+  const [date, setDate] = useState(() => new Date(new Date().setHours(0,0,0,0)));
   const [text, setText] = useState("");
   const [enabled, setEnabled] = useState(true);
-  const [rows, setRows] = useState<EditorSchedule[]>([emptyRow()]);
+  const [rows, setRows] = useState<EditorSchedule[]>(() => [{ ...emptyRow(), key: 'initial' }]);
   const [existingImages, setExistingImages] = useState<ImageCard[]>([]);
   const [staged, setStaged] = useState<StagedImage[]>([]);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -421,6 +460,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   const openCreate = (): void => {
     setEditingId(null);
     setText("");
+    setTodo(false);
     setEnabled(true);
     setRows([emptyRow()]);
     setExistingImages([]);
@@ -435,6 +475,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   const openEdit = (card: ReminderCard): void => {
     setEditingId(card.id);
     setText(card.text);
+    setTodo(card.todo);
     setEnabled(card.enabled);
     setRows(card.schedules.length > 0 ? card.schedules.map(rowFromCard) : [emptyRow()]);
     setExistingImages(card.images);
@@ -444,6 +485,15 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
     });
     setMessage(null);
     setEditorOpen(true);
+  };
+
+  const copy = (card: ReminderCard) => {
+    openCreate();
+    setText(card.text);
+    setTodo(card.todo);
+    if (card.schedules.length) setRows(card.schedules.map(s => ({ ...rowFromCard(s), at: '', startAt: '' })));
+    setMessage({ tone: 'ok', text: '已复用文字和计划规则，请重新选择日期和图片。' });
+    window.scrollTo({ top: 0 });
   };
 
   const closeEditor = (): void => {
@@ -512,11 +562,15 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
       setMessage({ tone: "error", text: rowError });
       return;
     }
+    const original = reminders.find(c => c.id === editingId);
+    const schedules = rows.map(rowToInput);
+    const unchanged = original && JSON.stringify(original.schedules.map(s => rowToInput(rowFromCard(s)))) === JSON.stringify(schedules);
     const payload: SaveReminderPayload = {
       ...(editingId !== null ? { id: editingId } : {}),
       text: text.trim(),
       enabled,
-      schedules: rows.map(rowToInput),
+      todo,
+      schedules: unchanged ? undefined : schedules,
     };
     const fd = new FormData();
     for (const s of staged) fd.append("images", s.file);
@@ -541,6 +595,8 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
     startPending(async () => {
       try {
         await run();
+      } catch {
+        setMessage({ tone: 'error', text: '未能确认操作结果，请刷新后查看。' });
       } finally {
         setBusyId(null);
       }
@@ -585,6 +641,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
     withBusy(card.id, async () => {
       const res = await testReminderAction(card.id);
       if (res.ok) {
+        router.refresh();
         const lines = res.channels.map((c) => `${c.name}：${c.status}${c.error ? `（${c.error}）` : ""}`).join("；");
         setTestFeedback({
           id: card.id,
@@ -621,8 +678,11 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
   const visible = ordered.filter(card => {
     if (view === 'all') return true;
     if (view === 'done') return isCompleted(card);
-    if (view === 'failed') return card.schedules.some(s => s.issue);
+    if (view === 'calendar') return onDay(card, date);
+    if (view === 'pending') return !!card.tasks.length;
+    if (view === 'failed') return card.history.some(log => log.recentIssue);
     if (!card.enabled) return false;
+    if (card.tasks.some(t => Date.parse(t.snoozeUntil ?? t.scheduledAt) < dayEnd + (view === 'week' ? 6 * 86400000 : 0))) return true;
     return card.schedules.some(s => {
       if (!s.enabled) return false;
       const due = s.retryAt ?? (s.kind === 'once' ? (!s.sent && !s.missedAt ? s.at : null) : s.nextAt);
@@ -660,9 +720,13 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
             <button type="button" className="rem-button rem-button-secondary" onClick={closeEditor} disabled={busy}>关闭</button>
           </div>
 
+          <label className="rem-enabled-toggle">
+            <input type="checkbox" checked={todo} onChange={e => setTodo(e.target.checked)} />
+            待办提醒 · 每次推送后等待手动完成（默认仅通知）
+          </label>
           <label className="rem-field">
             <span>提醒文字</span>
-            <textarea
+            <textarea data-sensitive
               value={text}
               rows={3}
               maxLength={REMINDERS_MAX_TEXT_LENGTH}
@@ -671,7 +735,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
             />
           </label>
 
-          <div className="rem-editor-images">
+          <div data-sensitive className="rem-editor-images">
             <p className="rem-editor-label">图片（可选，最多 {REMINDERS_MAX_IMAGES} 张，单张 ≤10MB，JPEG/PNG/WebP）</p>
             <div className="rem-image-grid">
               {existingImages.map((img) => (
@@ -754,11 +818,12 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
           <div className="rem-list-header">
             <div><h2>我的提醒</h2><p>共 {visible.length} 条提醒</p></div>
             <div className="rem-filters" aria-label="筛选提醒">
-              {([['all', '全部'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '推送异常'], ['done', '已完成']] as const).map(([key, label]) => (
+              {([['all', '全部'], ['pending','待办'], ['calendar','月历'], ['today', '今天'], ['week', '未来 7 天'], ['failed', '近 7 天异常'], ['done', '已完成']] as const).map(([key, label]) => (
                 <button type="button" key={key} aria-pressed={key === view} className={`rem-button ${key === view ? 'rem-button-primary' : 'rem-button-secondary'}`} onClick={() => setView(key)}>{label}</button>
               ))}
             </div>
           </div>
+          {view === 'calendar' && <Calendar cards={ordered} date={date} select={setDate} />}
           {reminders.length === 0 ? (
             <p className="rem-empty"><strong>还没有提醒</strong>点击「新建提醒」安排第一条提醒，推送前请先配置<a href="/channels">推送渠道</a>。</p>
           ) : visible.length === 0 ? <p className="rem-empty">当前筛选下没有提醒。</p> : (
@@ -774,7 +839,23 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
                         key={card.id}
                         card={card}
                         busy={busy || busyId === card.id}
-                        onEdit={() => openEdit(card)}
+                        failed={view === 'failed'}
+                        onEdit={() => { openEdit(card); window.scrollTo({ top: 0 }); }}
+                        onCopy={() => copy(card)}
+                        onTask={(id, action) => withBusy(card.id, async () => {
+                          const res = await taskAction(id, action);
+                          if (!res.ok) setMessage({ tone: 'error', text: res.error });
+                          else { showToast(action === 'done' ? '已完成本次待办' : action === 'skipped' ? '已跳过本次' : '已安排稍后提醒'); router.refresh(); }
+                        })}
+                        onResend={log => {
+                          if (!window.confirm(`使用当前提醒内容补发至已启用的失败渠道（${log.retry.join('、')}）？`)) return;
+                          withBusy(card.id, async () => {
+                            const res = await resendAction(card.id, log.id);
+                            if (res.ok) showToast(res.detail);
+                            else setMessage({ tone: 'error', text: res.error });
+                            router.refresh();
+                          });
+                        }}
                         onToggle={() => toggle(card)}
                         onDelete={() => remove(card)}
                         onTest={() => test(card)}
@@ -794,7 +875,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
               <ul className="ui-summary-list">
                 {upcoming.slice(0, 5).map((card) => (
                   <li key={card.id}>
-                    <a href={"#reminder-" + card.id} onClick={() => setView('all')}>{card.text.split("\n")[0] || "图片提醒"}</a>
+                    <a data-sensitive href={"#reminder-" + card.id} onClick={() => setView('all')}>{card.text.split("\n")[0] || "图片提醒"}</a>
                     <span>{fmtLocal(card.nextAt!)}</span>
                   </li>
                 ))}
