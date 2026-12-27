@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { showToast } from "@/components/action-toast";
+import type { Plan } from "@/lib/plans";
+import { deletePlanAction, savePlanAction } from "./actions";
+
+const emptyStep = { text: "", done: false };
+
+export function PlanEditor({ plan, close }: { plan: Plan; close: () => void }) {
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState(plan.mode);
+  const [steps, setSteps] = useState(plan.steps.length ? plan.steps : [emptyStep]);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const existing = plan.id !== 0;
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
+  function submit(data: FormData | null) {
+    if (!data && !window.confirm("删除这个目标及其全部进度？删除后无法恢复。")) return;
+    if (data && existing && mode !== plan.mode && !window.confirm("切换进度方式会替换原有步骤或数量，确认保存？")) return;
+    setError("");
+    start(async () => {
+      try {
+        const message = data ? await savePlanAction({
+          ...plan, mode, steps,
+          title: String(data.get("title")), category: String(data.get("category")),
+          due: String(data.get("due")), note: String(data.get("note")),
+          current: mode === "number" ? Number(data.get("current")) : Number(data.has("done")),
+          target: Number(data.get("target")), unit: String(data.get("unit") ?? ""),
+        }) : await deletePlanAction(plan.id, plan.version);
+        if (message) return setError(message);
+        close();
+        if (!existing) router.replace(`/plans?year=${plan.year}`, { scroll: false });
+        showToast(data ? "目标已保存" : "目标已删除");
+      } catch { setError("操作失败，请检查网络后重试"); }
+    });
+  }
+
+  function changeStep(index: number, changes: Partial<Plan["steps"][number]>) {
+    setSteps(steps.map((step, i) => i === index ? { ...step, ...changes } : step));
+  }
+  function addStep() {
+    setSteps([...steps, emptyStep]);
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLInputElement>(`#step-${steps.length}`)?.focus());
+  }
+
+  return <dialog ref={dialog} className="plan-editor" aria-labelledby="plan-heading"
+    onCancel={event => { event.preventDefault(); if (!pending) close(); }}>
+    <form onSubmit={event => { event.preventDefault(); submit(new FormData(event.currentTarget)); }}>
+      <h2 id="plan-heading">{existing ? "编辑目标" : "新建目标"} · {plan.year} 年</h2>
+      <fieldset disabled={pending}>
+        <label>目标<input name="title" required autoFocus maxLength={100} defaultValue={plan.title} placeholder="想在这一年完成什么？" /></label>
+        <div className="plan-fields">
+          <label>分类<input name="category" maxLength={24} defaultValue={plan.category} placeholder="学习、健康、旅行等" /></label>
+          <label>截止日期<input name="due" type="date" min={`${plan.year}-01-01`} max={`${plan.year}-12-31`} defaultValue={plan.due} /></label>
+        </div>
+        <div className="plan-modes">
+          <label><input type="radio" name="mode" checked={mode === "steps"} onChange={() => setMode("steps")} />按步骤</label>
+          <label><input type="radio" name="mode" checked={mode === "number"} onChange={() => setMode("number")} />按数量</label>
+        </div>
+        <fieldset hidden={mode !== "number"} disabled={mode !== "number"}>
+          <div className="plan-fields">
+            <label>已完成<input name="current" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.current : 0} /></label>
+            <label>目标值<input name="target" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.target : 100} /></label>
+            <label>单位<input name="unit" maxLength={12} placeholder="本、次、公里" defaultValue={plan.mode === "number" ? plan.unit : "%"} /></label>
+          </div>
+        </fieldset>
+        {mode === "steps" && <div className="plan-step-list">
+          {steps.map((step, i) => <div className="plan-step" key={i}>
+            <input type="checkbox" disabled={!step.text.trim()} aria-label={`第 ${i + 1} 步已完成`} checked={step.done}
+              onChange={event => changeStep(i, { done: event.target.checked })} />
+            <input id={`step-${i}`} aria-label={`第 ${i + 1} 步`} value={step.text} maxLength={200} placeholder={`第 ${i + 1} 步要做什么？`}
+              onChange={event => changeStep(i, { text: event.target.value })}
+              onKeyDown={event => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                if (i === steps.length - 1 && steps.length < 100) addStep();
+                else dialog.current?.querySelector<HTMLInputElement>(`#step-${i + 1}`)?.focus();
+              }} />
+            <button type="button" className="ui-button" aria-label={`移除第 ${i + 1} 步`}
+              onClick={() => setSteps(steps.filter((_, index) => index !== i))}>×</button>
+          </div>)}
+          <div className="plan-line">
+            <button className="ui-button" type="button" disabled={steps.length >= 100} onClick={addStep}>＋ 添加步骤</button>
+            {!steps.some(step => step.text.trim()) && <label className="plan-check">
+              <input type="checkbox" name="done" defaultChecked={plan.mode === "steps" && !plan.steps.length && plan.current === 1} />直接标记完成
+            </label>}
+          </div>
+          <p>勾选后自动计算进度。留空时可直接勾选整个目标。</p>
+        </div>}
+        <label>执行安排与复盘<textarea name="note" rows={3} maxLength={2000} defaultValue={plan.note}
+          placeholder="下一步做什么、什么时候做？完成后记下收获。" /></label>
+      </fieldset>
+      <footer>
+        {error && <p role="alert">{error}</p>}
+        {existing && <button type="button" className="ui-button ui-danger" disabled={pending} onClick={() => submit(null)}>删除</button>}
+        <button type="button" className="ui-button plan-cancel" disabled={pending} onClick={close}>取消</button>
+        <button type="submit" className="ui-button ui-primary" disabled={pending}>{pending ? "处理中…" : "保存目标"}</button>
+      </footer>
+    </form>
+  </dialog>;
+}

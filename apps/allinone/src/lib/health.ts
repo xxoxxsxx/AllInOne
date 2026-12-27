@@ -30,7 +30,7 @@ const cache = new Map<string, CacheEntry>();
 const stores = new Map([
   ['cdk-ledger', 'cdk/cdk.db'], ['tickersentry', 'tickersentry/ticker.db'],
   ['travel','travel/travel.db'], ['documents','documents/documents.db'], ['funding','funding/funding.db'],
-  ['reminders','reminders/reminders.db'], ['filmlog','filmlog/filmlog.db'],
+  ['reminders','reminders/reminders.db'], ['filmlog','filmlog/filmlog.db'], ['plans','plans/plans.db'],
 ]);
 
 export function databaseStatus(file: string): HealthState {

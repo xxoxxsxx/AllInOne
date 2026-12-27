@@ -37,7 +37,7 @@ async function* files(root: string, ancestors: Set<string>, dir = ""): AsyncGene
 const modules = new Map([
   ["cdk", "CDK 台账"], ["funding", "券商入金"], ["tickersentry", "股票提醒"],
   ["travel", "旅行攻略"], ["filmlog", "胶卷日志"], ["reminders", "提醒事项"],
-  ["documents", "证件夹"], ["channels", "推送渠道"],
+  ["documents", "证件夹"], ["channels", "推送渠道"], ["plans", "年度计划"],
 ]);
 
 // 只汇总可备份文件的元数据，不打开数据库，也不将未知目录名返回给页面。

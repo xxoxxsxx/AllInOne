@@ -182,6 +182,21 @@
     "integration": "path"
   },
   {
+    "id": "plans",
+    "name": "年度计划",
+    "description": "按年管理目标，勾选实施步骤或累计数量，跟踪完成进度",
+    "category": "life",
+    "tags": ["计划", "目标", "进度", "清单", "复盘"],
+    "icon": "check",
+    "kind": "service",
+    "entry": "/plans",
+    "openMode": "same-tab",
+    "order": 53,
+    "visible": true,
+    "lifecycle": "active",
+    "integration": "path"
+  },
+  {
     "id": "documents",
     "name": "证件夹",
     "description": "证件与签证有效期管理：分类、标签、扫描件附件与到期提醒",
