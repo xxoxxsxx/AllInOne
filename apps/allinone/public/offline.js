@@ -1,7 +1,7 @@
 // Only bundled local tools are cacheable. Never store server pages, search results, user images or API responses.
-const cacheName = 'allinone-tools-v2';
+const cacheName = 'allinone-tools-v3';
 const assets = [
-  '/offline.html', '/app-192.png', '/app-512.png', '/ui/theme.js', '/ui/theme.css', '/ui/controls.css', '/ui/studio.css', '/ui/studio.js',
+  '/offline.html', '/favicon.ico', '/app-192.png', '/app-512.png', '/ui/theme.js', '/ui/theme.css', '/ui/controls.css', '/ui/studio.css', '/ui/studio.js',
   '/ui/mist.webp', '/ui/dusk.webp',
   ...['framelab', 'collage', 'qrlab'].flatMap(tool => ['index.html','app.js','style.css'].map(file => `/${tool}/${file}`)),
   '/collage/engine.js', '/collage/watermarks.js', '/collage/draft.js', '/collage/favicon.svg',

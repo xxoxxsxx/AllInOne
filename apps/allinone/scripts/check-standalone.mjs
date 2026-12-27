@@ -48,6 +48,7 @@ for (const file of [
   `${root}/node_modules/better-sqlite3/build/Release/better_sqlite3.node`,
   "public/framelab/index.html", "public/qrlab/index.html", "public/collage/index.html",
   "public/ui/theme.css", "public/ui/theme.js", "public/ui/controls.css", "public/stocks-assets/favicon.svg",
+  "public/favicon.ico", "public/app-192.png", "public/app-512.png",
 ]) {
   const stat = statSync(file);
   assert.ok(stat.isFile() && stat.size > 0, `运行文件缺失或为空: ${file}`);

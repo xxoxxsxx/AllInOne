@@ -8,7 +8,13 @@ import "./commands.css";
 
 export const metadata: Metadata = {
   title: "我的工具箱",
-  icons: { apple: '/app-192.png' },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
+      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: "/app-192.png",
+  },
   description: "个人工具聚合站点：业务管理、金融监控与图片创作工具的统一入口。",
 };
 
