@@ -223,7 +223,10 @@
   :where(.ts-shell) .settings-actions button, :where(.ts-shell) .settings-secondary form, :where(.ts-shell) .settings-secondary button, :where(.ts-shell) .settings-clear button { width: 100%; }
 }
 :where(.ts-shell) .page-notice { margin-bottom: 20px; }
-:where(.ts-shell) .schedule-controls { margin-bottom: 20px; }
+:where(.ts-shell) .schedule-controls { margin-bottom: 20px; align-items: stretch; }
+:where(.ts-shell) .schedule-controls .card { display: flex; flex-direction: column; }
+:where(.ts-shell) .schedule-controls form { margin-top: auto; }
+:where(.ts-shell) :is(.default-limit-form, .window-form, .schedule-actions) { --control-height: max(42px, var(--ui-control-height)); }
 :where(.ts-shell) .schedule-items { display: grid; gap: 12px; }
 :where(.ts-shell) .schedule-item { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--ui-subtle); }
 :where(.ts-shell) .schedule-item-head { display: flex; align-items: center; gap: 12px; }

@@ -24,7 +24,7 @@ export default async function ChannelsPage() {
 
       <header className="channels-hero ui-heading ui-heading-stack">
         <h1>全局推送渠道</h1>
-        <p className="ui-subtitle">为证件夹和提醒事项配置 Bark、飞书或 Telegram。保存后可测试送达。</p>
+        <p className="ui-subtitle">证件夹和提醒事项共用以下渠道，可同时启用多个渠道。保存后可测试送达。</p>
       </header>
 
       <div className="ui-split channel-workspace">
@@ -36,14 +36,11 @@ export default async function ChannelsPage() {
               <li><a href="#channel-bark">Bark</a></li>
               <li><a href="#channel-feishu">飞书</a></li>
               <li><a href="#channel-telegram">Telegram</a></li>
+              <li><a href="#channel-proxy">代理设置</a></li>
             </ul>
           </div>
         </nav>
       </div>
-
-      <p className="channels-note">
-        提醒开关与推送时间等业务设置在各工具内配置：证件夹见「到期提醒设置」，提醒事项见对应提醒的编辑面板。
-      </p>
     </main>
   );
 }

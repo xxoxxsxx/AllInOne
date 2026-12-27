@@ -174,14 +174,7 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
   const channelsDirty = (Object.keys(form) as Array<keyof ChannelsFormState>).some((key) => form[key] !== savedForm.current[key]);
 
   return (
-    <section className="reminder-channels" aria-labelledby="reminder-channels-title">
-      <div className="reminder-channels-heading">
-        <div>
-          <h2 id="reminder-channels-title">推送渠道</h2>
-          <p>开启需要的渠道，可以同时发送到多个平台。证件夹到期提醒与提醒事项共用这份配置。</p>
-        </div>
-      </div>
-
+    <section className="reminder-channels" aria-label="推送渠道配置">
       <fieldset id="channel-bark" className="reminder-channel">
         <legend className="reminder-sr-only">Bark 推送配置</legend>
         <div className="reminder-channel-header">
@@ -263,7 +256,7 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
         {channelNoticeTarget === "Telegram" && channelMessage ? <p className={`reminder-feedback reminder-local-feedback is-${channelMessage.tone}`} role="status">{channelMessage.text}</p> : null}
       </fieldset>
 
-      <div className="reminder-proxy">
+      <div id="channel-proxy" className="reminder-proxy">
         <div className="reminder-proxy-heading"><div><h3>代理设置</h3><p>需要代理的渠道请在上方单独勾选。</p></div><span className={`reminder-pill ${summary.proxy.configured ? "is-on" : "is-muted"}`}><span aria-hidden="true" />{summary.proxy.configured ? "已配置" : "未配置"}</span></div>
         <label className="reminder-field"><span>共享代理地址</span><input type="text" value={form.proxyUrl} placeholder="http:// 或 socks5:// 地址和端口" disabled={pending} onChange={(e) => setForm((f) => ({ ...f, proxyUrl: e.target.value }))} /></label>
         <button type="button" className="reminder-button reminder-button-danger" onClick={() => clearChannel("代理")} disabled={pending}>清除代理</button>
@@ -271,7 +264,10 @@ export function ChannelCenterForm({ initialChannels, initialConfig }: { initialC
       </div>
 
       <div className="reminder-save-bar">
-        <p>{channelsDirty ? <strong className="reminder-dirty">渠道配置有未保存的修改。 </strong> : null}已保存的配置完整显示。留空保存时保持原值，清除请使用对应按钮。</p>
+        <div>
+          <p>{channelsDirty && <strong className="reminder-dirty">有未保存的修改。</strong>}留空会保留原值，如需删除请点击对应的清除按钮。</p>
+          <p>提醒开关和推送时间请在证件夹的「到期提醒设置」或提醒事项的编辑面板中设置。</p>
+        </div>
         <div className="reminder-actions">
           <button type="button" className="reminder-button reminder-button-secondary" onClick={testAll} disabled={pending || testing}>{testing && !testingName ? "发送中…" : "发送测试推送"}</button>
           <button type="button" className="reminder-button reminder-button-primary" onClick={saveChannels} disabled={pending}>{savingChannels ? "保存中…" : "保存渠道配置"}</button>

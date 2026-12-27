@@ -77,6 +77,7 @@
 .portal-content :is(.funding, .ts-shell, .ui-ledger) :is(th, td) { line-height: 1.45; }
 .portal-content .ui-ledger :is(.bg-white, .bg-white\/60, .bg-white\/70, .bg-white\/85) { background: var(--ui-surface); }
 .portal-content .ui-ledger .hover\:text-white:hover { color: var(--ui-on-action); }
+.ui-ledger :is(input, select, button).h-11 { height: var(--ui-control-height); }
 
 .ui-split {
   display: grid;

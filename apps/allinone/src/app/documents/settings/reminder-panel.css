@@ -1,7 +1,11 @@
 .reminder-settings {
   display: grid;
-  gap: 26px;
+  gap: 16px;
   min-width: 0;
+}
+
+.reminder-settings,
+.reminder-channels {
   --reminder-accent: var(--ui-action);
   --reminder-on-accent: var(--ui-on-action);
   --reminder-soft: var(--ui-selection);
@@ -9,7 +13,8 @@
 
 .reminder-panel,
 .reminder-channel,
-.reminder-proxy {
+.reminder-proxy,
+.reminder-save-bar {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--ui-radius);
@@ -20,24 +25,22 @@
 
 .reminder-panel { padding: 24px; }
 .reminder-panel-heading,
-.reminder-channels-heading,
 .reminder-channel-header,
 .reminder-proxy-heading {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
-.reminder-panel-heading h2,
-.reminder-channels-heading h2 {
+.reminder-panel-heading > div { flex: 1 1 220px; }
+.reminder-panel-heading h2 {
   margin: 0;
   color: var(--text);
   font-size: 20px;
   line-height: 1.35;
 }
 .reminder-panel-heading p,
-.reminder-channels-heading p,
 .reminder-proxy-heading p {
   margin: 5px 0 0;
   color: var(--text-2);
@@ -49,8 +52,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(200px, .75fr);
   gap: 14px;
-  align-items: end;
-  margin-top: 23px;
+  align-items: stretch;
+  margin-block: 18px 14px;
 }
 .reminder-switch-row {
   display: flex;
@@ -189,8 +192,9 @@
 .reminder-button-subtle { color: var(--text-2); }
 
 .reminder-channels { display: grid; gap: 12px; min-width: 0; }
-.reminder-channels-heading { margin: 0 2px 3px; }
-.reminder-channel { margin: 0; padding: 20px 22px; }
+.reminder-channel, .reminder-proxy, .reminder-save-bar { margin: 0; padding: 20px 22px; }
+.reminder-channel-controls .reminder-pill { min-width: 120px; justify-content: center; }
+.reminder-channel, .reminder-proxy { overflow-wrap: anywhere; }
 .reminder-channel-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .reminder-channel-icon {
   display: grid;
@@ -205,7 +209,7 @@
 .reminder-channel-icon.is-bark { color: light-dark(#11776e, #75ddd0); background: light-dark(#e2f3ef, #19453f); }
 .reminder-channel-icon.is-feishu { color: light-dark(#365cc5, #a8baff); background: light-dark(#e9efff, #293657); }
 .reminder-channel-icon.is-telegram { color: light-dark(#09769d, #89dfff); background: light-dark(#e4f5fa, #183e4b); font-size: 20px; }
-.reminder-channel-title h3, .reminder-proxy-heading h3 { margin: 0; font-size: 15px; color: var(--text); line-height: 1.4; }
+.reminder-channel-title h3, .reminder-proxy-heading h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.4; }
 .reminder-channel-title p { margin: 3px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.4; }
 .reminder-channel-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .reminder-channel-switch { display: inline-flex; align-items: center; cursor: pointer; }
@@ -214,9 +218,17 @@
 .reminder-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .reminder-options label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; color: var(--text-2); font-size: 13px; cursor: pointer; }
 .reminder-options input { width: 15px; height: 15px; margin: 0; }
-.reminder-proxy { padding: 20px 22px; display: grid; gap: 14px; }
-.reminder-proxy > .reminder-button { justify-self: start; }
-.reminder-save-bar { padding: 16px 18px; border-radius: 12px; background: var(--reminder-soft); }
+.reminder-proxy { display: grid; gap: 14px; }
+.reminder-proxy > .reminder-button { justify-self: end; width: 136px; }
+.reminder-save-bar > div:first-child { flex: 1 1 260px; }
+.reminder-save-bar p + p { margin-top: 4px; }
+.reminder-save-bar .reminder-dirty { margin: 0; }
+.reminder-channels .reminder-actions {
+  display: grid;
+  grid-template-columns: 116px 136px;
+  margin-inline-start: auto;
+}
+.reminder-channels .reminder-button { --control-padding: 6px 8px; }
 .reminder-save-bar p, .reminder-import span { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.6; }
 .reminder-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 0 3px; }
 .reminder-feedback { margin: 0; padding: 11px 14px; border-radius: 9px; white-space: pre-wrap; font-size: 13px; }
@@ -229,23 +241,21 @@
 .reminder-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @media (max-width: 600px) {
-  .reminder-panel, .reminder-channel, .reminder-proxy { padding: 18px; border-radius: 13px; }
+  .reminder-panel, .reminder-channel, .reminder-proxy, .reminder-save-bar { padding: 16px; }
   .reminder-schedule-grid, .reminder-channel-fields { grid-template-columns: minmax(0, 1fr); }
-  .reminder-schedule-grid { gap: 12px; margin-top: 18px; }
-  .reminder-channel-header { align-items: center; }
-  .reminder-channel-footer { align-items: flex-start; }
-  .reminder-save-bar { align-items: stretch; }
-  .reminder-save-bar .reminder-actions { width: 100%; }
-  .reminder-save-bar .reminder-actions .reminder-button { flex: 1 1 auto; }
+  .reminder-schedule-grid { gap: 12px; }
+  .reminder-channel-controls { width: 100%; justify-content: space-between; }
+  .reminder-channel-controls .reminder-pill { min-width: 0; }
+  .reminder-channels .reminder-actions { width: 100%; grid-template-columns: 1fr 1.2fr; }
+  .reminder-proxy > .reminder-button { width: 100%; }
+  .reminder-channel-footer { gap: 8px; }
+  .reminder-schedule-footer .reminder-actions { width: 100%; }
+  .reminder-actions .reminder-button { flex: 1 1 auto; }
   /* 16px 以下可输入控件会触发 iOS Safari 自动放大 */
   .reminder-field input,
   .reminder-field select { font-size: 16px; }
 }
-@media (max-width: 360px) {
-  .reminder-channel-controls { width: 100%; justify-content: space-between; }
-  .reminder-schedule-footer .reminder-actions { width: 100%; }
-  .reminder-schedule-footer .reminder-button { flex: 1 1 auto; }
-}
+
 @media (prefers-reduced-motion: reduce) {
   .reminder-settings *, .reminder-settings *::after { transition: none; }
 }
@@ -253,6 +263,7 @@
 /* 渠道摘要卡片：面板不再内嵌渠道表单，只展示状态与跳转（表单在 /channels 全局页）。 */
 .reminder-channels-link { display: grid; gap: 14px; }
 .reminder-channel-summary { display: flex; flex-wrap: wrap; gap: 8px; }
+.reminder-channel-summary .reminder-switch-row { flex: 1; justify-content: flex-start; gap: 10px; }
 @media (max-width: 560px) {
   .reminder-channel-summary { flex-direction: column; align-items: stretch; }
   .reminder-channel-summary .reminder-pill { justify-content: center; }

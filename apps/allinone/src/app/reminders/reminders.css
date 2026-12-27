@@ -593,10 +593,15 @@
 .rem-list-header {
   display: flex;
   justify-content: space-between;
-  align-items: end;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
+  box-shadow: var(--ui-shadow);
 }
 .rem-list-header h2 { margin: 0; font-size: 18px; line-height: 1.3; }
 .rem-list-header p { margin: 5px 0 0; color: var(--text-2); font-size: 13px; }
@@ -646,9 +651,12 @@
 
 @media (max-width: 640px) {
   .rem-root { padding-inline: 0; }
-  .rem-list-header { align-items: flex-start; }
+  .rem-list-header { padding: 14px; }
+  .rem-list-header > div:first-child { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .rem-list-header p { margin: 0; }
   .rem-filters { width: 100%; }
-  .rem-filters .rem-button { --control-padding: 6px 4px; flex: auto; }
+  .rem-filters .rem-button { --control-padding: 6px 2px; flex: 1 0 22%; }
+  .rem-filters .rem-button:nth-child(n+5) { flex-basis: 30%; }
   .rem-list { grid-template-columns: 1fr; }
   .rem-card { padding: 16px; min-width: 0; }
   .rem-days { gap: 2px; }

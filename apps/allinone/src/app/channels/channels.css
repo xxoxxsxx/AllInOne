@@ -1,6 +1,16 @@
 /* /channels 全局推送渠道页壳：表单样式沿用 reminder-panel.css，这里只补页面骨架。 */
 
-.channels-page{max-width:1300px;margin:0 0 48px}
+.channels-page { max-width: 1300px; }
 .channels-back{display:inline-block;margin-bottom:18px;font-size:13px;color:var(--ui-muted);text-decoration:none}
 .channels-back:hover{color:var(--ui-text)}
-.channels-note{margin:22px 0 0;font-size:11px;line-height:1.8;color:var(--ui-muted)}
+.channel-workspace .ui-rail { position: sticky; top: calc(var(--portal-bar-height) + 16px); }
+.channel-workspace .ui-summary-list a { display: flex; align-items: center; min-height: var(--ui-compact-height); }
+.channel-workspace :is(.reminder-channel, .reminder-proxy) { scroll-margin-top: calc(var(--portal-bar-height) + 16px); }
+
+@container workspace (width < 820px) {
+  .channel-workspace .ui-rail { position: static; order: -1; }
+  .channel-workspace .ui-panel { padding: 4px; }
+  .channel-workspace .ui-panel h2 { display: none; }
+  .channel-workspace .ui-summary-list { grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .channel-workspace .ui-summary-list a { justify-content: center; font-size: var(--ui-caption-size); min-height: var(--ui-control-height); }
+}

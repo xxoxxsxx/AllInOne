@@ -63,6 +63,7 @@
 .fund-metric {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto;
   align-content: start;
   align-items: center;
   align-self: stretch;
@@ -112,6 +113,7 @@
 .fund-card:target { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 :is(.fund-ledgers, .fund-rail) > .fund-card { margin: 0; }
 .fund-rail > .fund-card { padding: 15px; }
+.fund-rail > .fund-card:first-child { padding-top: clamp(14px, 2vw, 22px); }
 .fund-card .fund-head + :is(.fund-grid, .fund-table, p) { margin-top: 12px; }
 .fund-ledger-head h2 { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .fund-ledger-head .tool-icon { width: 30px; height: 30px; border-radius: 8px; }
@@ -386,6 +388,7 @@
   .fund-metric.fund-metric-review {
     grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
     gap: 0 8px;
     align-items: center;
     border-inline-start: 0;

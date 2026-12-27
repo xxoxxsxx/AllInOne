@@ -54,6 +54,7 @@ body:has(.travel-page) > .site-main {
 
 /* —— 新建行程 —— */
 .new-trip-form {
+  --control-height: 44px;
   display: grid;
   grid-template-columns: minmax(150px, 1fr) minmax(140px, auto) minmax(140px, 1.2fr) auto;
   align-items: center;

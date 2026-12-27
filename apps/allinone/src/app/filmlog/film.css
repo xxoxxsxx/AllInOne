@@ -60,7 +60,7 @@
 .fl-collection-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}
 .fl-collection-head h2{font-size:var(--ui-section-size);margin:0}
 .fl-search{font-size:12px;width:min(300px,100%)}
-.fl-empty{padding:48px;text-align:center;color:var(--ink-2);border:1px dashed var(--line);border-radius:14px}
+.fl-empty{margin-top:14px;padding:48px;text-align:center;color:var(--ink-2);border:1px dashed var(--line);border-radius:14px}
 .fl-stage{margin:26px 0}
 .fl-stage h3{display:flex;align-items:baseline;gap:10px;font-size:15px;margin:0 0 12px}
 .fl-stage-count{font-size:11px;color:var(--ink-2);font-weight:400}

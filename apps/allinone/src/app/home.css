@@ -141,6 +141,7 @@
 }
 @container workspace (min-width: 760px) {
   .home-dashboard:has(.home-activity) { grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); }
+  .home-activity { display: grid; align-self: stretch; }
   .home-signals { min-height: calc(var(--scene-height) + 2px); grid-template-columns: 1fr; grid-auto-rows: 1fr; }
   .home-signals a { padding-block: 14px; }
   .home-tools ul { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
