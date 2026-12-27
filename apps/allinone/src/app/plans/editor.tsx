@@ -2,14 +2,21 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/components/action-toast";
 import type { Plan } from "@/lib/plans";
+import { isDate, periodLabel, periodRange, periods, planHref, type Period } from "@/lib/plan-period";
 import { deletePlanAction, savePlanAction } from "./actions";
 
 const emptyStep = { text: "", done: false };
 
-export function PlanEditor({ plan, close }: { plan: Plan; close: () => void }) {
+export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; close: () => void }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(plan.mode);
+  const [period, setPeriod] = useState(plan.period);
+  const [date, setDate] = useState(plan.period !== "custom" && plan.start <= today && today <= plan.end ? today : plan.start);
+  const [end, setEnd] = useState(plan.end);
+  const [due, setDue] = useState(plan.due === plan.end ? "auto" : plan.due);
+  const range = isDate(date) ? periodRange(period, date, end) : null;
+  const deadline = due === "auto" ? range?.end ?? "" : due;
   const [steps, setSteps] = useState(plan.steps.length ? plan.steps : [emptyStep]);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -21,21 +28,24 @@ export function PlanEditor({ plan, close }: { plan: Plan; close: () => void }) {
   }, []);
 
   function submit(data: FormData | null) {
+    if (data && (!range || !isDate(range.end) || range.end < range.start)) return setError("请选择有效的计划周期");
     if (!data && !window.confirm("删除这个目标及其全部进度？删除后无法恢复。")) return;
     if (data && existing && mode !== plan.mode && !window.confirm("切换进度方式会替换原有步骤或数量，确认保存？")) return;
     setError("");
     start(async () => {
       try {
         const message = data ? await savePlanAction({
-          ...plan, mode, steps,
+          ...plan, ...range, mode, steps,
           title: String(data.get("title")), category: String(data.get("category")),
-          due: String(data.get("due")), note: String(data.get("note")),
+          due: deadline, note: String(data.get("note")),
           current: mode === "number" ? Number(data.get("current")) : Number(data.has("done")),
           target: Number(data.get("target")), unit: String(data.get("unit") ?? ""),
         }) : await deletePlanAction(plan.id, plan.version);
         if (message) return setError(message);
         close();
-        if (!existing) router.replace(`/plans?year=${plan.year}`, { scroll: false });
+        if (data && range && (!existing || plan.period !== period || plan.start !== range.start || plan.end !== range.end)) {
+          router.replace(planHref(period, range.start, plan.id));
+        }
         showToast(data ? "目标已保存" : "目标已删除");
       } catch { setError("操作失败，请检查网络后重试"); }
     });
@@ -52,13 +62,34 @@ export function PlanEditor({ plan, close }: { plan: Plan; close: () => void }) {
   return <dialog ref={dialog} className="plan-editor" aria-labelledby="plan-heading"
     onCancel={event => { event.preventDefault(); if (!pending) close(); }}>
     <form onSubmit={event => { event.preventDefault(); submit(new FormData(event.currentTarget)); }}>
-      <h2 id="plan-heading">{existing ? "编辑目标" : "新建目标"} · {plan.year} 年</h2>
+      <h2 id="plan-heading">{existing ? "编辑计划" : "新建计划"}</h2>
       <fieldset disabled={pending}>
-        <label>目标<input name="title" required autoFocus maxLength={100} defaultValue={plan.title} placeholder="想在这一年完成什么？" /></label>
+        <label>目标<input name="title" required autoFocus maxLength={100} defaultValue={plan.title} placeholder="想完成什么？" /></label>
+        <div className="plan-fields">
+          <label>计划周期<select value={period} onChange={event => {
+            const next = event.target.value as Period;
+            if (next === "custom" && range) { setDate(range.start); setEnd(range.end); }
+            setPeriod(next);
+          }}>
+            {Object.entries(periods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          {period === "year" ? <label>年份<input type="number" required min={1000} max={9999} value={date.split("-")[0]}
+            onChange={event => setDate(`${event.target.value}-01-01`)} /></label>
+            : period === "month" ? <label>月份<input type="month" required min="1000-01" max="9999-12" value={date.slice(0, 7)}
+              onChange={event => setDate(event.target.value ? `${event.target.value}-01` : "")} /></label>
+            : <label>{period === "custom" ? "开始日期" : period === "week" ? "选择周内任一天" : "日期"}
+              <input type="date" required value={date} onChange={event => setDate(event.target.value)} /></label>}
+          {period === "custom" && <label>结束日期<input type="date" required min={date} value={end} onChange={event => setEnd(event.target.value)} /></label>}
+        </div>
+        {period === "week" && range && <p className="plan-hint">周一至周日 · {periodLabel(range)}</p>}
         <div className="plan-fields">
           <label>分类<input name="category" maxLength={24} defaultValue={plan.category} placeholder="学习、健康、旅行等" /></label>
-          <label>截止日期<input name="due" type="date" min={`${plan.year}-01-01`} max={`${plan.year}-12-31`} defaultValue={plan.due} /></label>
+          <label>截止日期（可选）<input type="date" min={range?.start} max={range?.end} value={deadline}
+            onChange={event => setDue(event.target.value === range?.end ? "auto" : event.target.value)} /></label>
         </div>
+        {range && deadline && (deadline < range.start || deadline > range.end) && <p className="plan-hint">
+          原截止日期超出当前周期，请重新选择或清空。
+        </p>}
         <div className="plan-modes">
           <label><input type="radio" name="mode" checked={mode === "steps"} onChange={() => setMode("steps")} />按步骤</label>
           <label><input type="radio" name="mode" checked={mode === "number"} onChange={() => setMode("number")} />按数量</label>

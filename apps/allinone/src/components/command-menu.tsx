@@ -11,7 +11,7 @@ import { ToolIcon } from "./tool-icon";
 
 const actions = [
   ["reminders", "新建提醒", "/reminders?create=reminder"],
-  ["plans", "新建年度目标", "/plans?create=plan"],
+  ["plans", "新建计划", "/plans?create=plan"],
   ["funding", "登记入金 / 转账", "/funding?create=transfer"],
   ["filmlog", "记录胶卷", "/filmlog?create=roll"],
   ["documents", "新增证件", "/documents?create=document"],
@@ -23,7 +23,7 @@ const detailPages = [
   [/^\/travel\/\d+$/, "行程"], [/^\/stocks\/\d+$/, "股票"], [/^\/events\/(?!new$|recharge$)[\w-]+$/, "台账事件"],
   [/^\/documents\?focus=\d+$/, "证件"], [/^\/funding\?tab=(?:transfers|funds)&focus=[\w-]+$/, "资金记录"],
   [/^\/reminders#reminder-\d+$/, "提醒"], [/^\/filmlog#roll-\d+$/, "胶卷"],
-  [/^\/plans\?year=\d{4}#plan-\d+$/, "年度计划"],
+  [/^\/plans\?period=(?:custom|(?:day|week|month|year)&date=\d{4}-\d{2}-\d{2})#plan-\d+$/, "计划"],
 ] as const;
 
 export function CommandMenu({ tools, privacy, onNavigate }: { tools: ToolConfig[]; privacy: boolean; onNavigate: () => void }) {

@@ -1,13 +1,27 @@
 .plans { font-variant-numeric: tabular-nums; }
-.plans :is(.plan-line, .plan-year, .plan-meta, .plan-filters, .plan-empty > div, .plan-modes, .plan-step, footer) {
+.plans :is(.plan-line, .plan-calendar, .plan-meta, .plan-filters, .plan-empty > div, .plan-modes, .plan-step, footer) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 .plan-line { justify-content: space-between; }
-.plan-year strong { min-width: 68px; text-align: center; }
-.plans .plan-year .ui-button { font-size: 22px; padding: 3px 12px; }
+.plan-navigation { margin-bottom: 14px; }
+.plan-navigation .plan-filters { margin-bottom: 0; }
+.plan-navigation .ui-button { min-width: 40px; }
+.plan-calendar { --control-height: var(--ui-compact-height); --control-padding: 4px 10px; }
+.plan-jump { position: relative; padding: 5px 2px; min-width: 68px; font-size: var(--ui-label-size); text-align: center; }
+.plan-jump strong { border-bottom: 1px dashed var(--ui-muted); }
+.plan-jump input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.plan-jump input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.plan-jump:focus-within { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.plans .plan-calendar .ui-button[aria-label] { font-size: 20px; padding: 1px 9px; }
+.plan-hint { color: var(--ui-muted); font-size: var(--ui-caption-size); }
+.plan-card .plan-hint { margin-top: 6px; }
+@container workspace (max-width: 410px) {
+  .plan-navigation .plan-filters { gap: 4px; --control-padding: 5px 8px; }
+  .plan-navigation .ui-button { min-width: 32px; }
+}
 .plan-overview, .plan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .plans .plan-overview { padding: clamp(16px, 2.4cqi, 28px); margin-bottom: 18px; }
 .plan-stat { --bar: var(--ui-action); }
@@ -69,7 +83,7 @@
 .plan-empty > div { justify-content: center; margin-top: 18px; }
 .plan-empty a { color: var(--ui-accent); }
 @container workspace (min-width: 600px) {
-  .plan-overview { grid-template-columns: 1fr 1fr; gap: 5%; }
+  .plan-overview:has(.plan-stat + .plan-stat) { grid-template-columns: 1fr 1fr; gap: 5%; }
   .plan-stat + .plan-stat { border-left: 1px solid var(--ui-border); padding-left: 9%; }
 }
 .plan-editor {
@@ -91,7 +105,7 @@
 .plan-editor form > fieldset, .plan-step-list { display: grid; gap: 12px; min-width: 0; }
 .plan-editor fieldset { min-width: 0; }
 .plan-editor fieldset > label, .plan-fields label { display: grid; gap: 5px; min-width: 0; }
-.plan-editor :is(input:not([type="checkbox"], [type="radio"]), textarea) { border: 1px solid var(--ui-border); width: 100%; min-width: 0; padding: 7px 10px; }
+.plan-editor :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { border: 1px solid var(--ui-border); width: 100%; min-width: 0; padding: 7px 10px; }
 .plan-editor textarea { resize: vertical; }
 .plan-fields { display: grid; gap: 10px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .plan-editor .plan-modes { gap: 24px; }
@@ -101,7 +115,7 @@
 .plan-editor footer { position: sticky; bottom: 0; border-top: 1px solid var(--ui-border); background: var(--ui-surface); padding-block: 14px; margin-top: 16px; }
 .plan-editor footer p { flex-basis: 100%; color: var(--ui-danger); }
 .plan-cancel { margin-left: auto; }
-@media (max-width: 410px) {
+@media (max-width: 560px) {
   .plan-editor form { padding-inline: 12px; }
   .plan-editor form > fieldset > .plan-fields { grid-auto-flow: row; }
   .plan-editor footer { --control-padding: 6px 10px; }

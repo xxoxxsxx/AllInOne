@@ -7,6 +7,7 @@ import { listUpcomingRechargeCandidates } from "./ledger/recharge-reminders";
 import { latestDeliveryIssues } from "./reminders/overview";
 import { getRemindersDB } from "./reminders/store";
 import { plansDB } from "./plans";
+import { planHref, type Period } from "./plan-period";
 import { listPendingTasks } from './reminders/tasks';
 import { getTravelDB, listTripSummaries } from "./travel/db";
 import { getDB } from "@/modules/stocks/store";
@@ -114,17 +115,13 @@ export async function homeQueue(enabled: string[], now = Date.now()) {
     add('alert', "已过期的证件", "/documents?status=expired", "red", expired);
     add('upcoming', "即将到期的证件", "/documents?status=expiring", "amber", expiring);
   });
-  await collect("plans", "年度计划", () => {
-    const year = today.slice(0, 4);
-    const rows = plansDB().prepare(`SELECT id, title, due FROM plans WHERE current < target
-      AND due >= ? AND due < ? ORDER BY due, id`).all(`${year}-01-01`, date(startMs + 7 * day)) as { id: number; title: string; due: string }[];
-    const items = rows.map(row => ({ title: row.title, when: row.due, href: `/plans?year=${row.due.slice(0, 4)}#plan-${row.id}` }));
-    add('alert', '已逾期的年度目标', `/plans?year=${year}&view=overdue`, 'red', items.filter(item => item.when < today));
-    // 年末的七天可能跨年，分组链接应打开对应年份。
-    const upcoming = items.filter(item => item.when >= today);
-    for (const dueYear of new Set(upcoming.map(item => item.when.slice(0, 4)))) {
-      add('upcoming', `${dueYear} 年目标截止 · 未来 7 天`, `/plans?year=${dueYear}`, 'amber', upcoming.filter(item => item.when.startsWith(dueYear)));
-    }
+  await collect("plans", "计划", () => {
+    const rows = plansDB().prepare(`SELECT id, title, due, period, start_date AS start FROM plans
+      WHERE current < target AND due <> '' AND due < ? ORDER BY due, id`).all(date(startMs + 7 * day)) as
+      { id: number; title: string; due: string; period: Period; start: string }[];
+    const items = rows.map(row => ({ title: row.title, when: row.due, href: planHref(row.period, row.start, row.id) }));
+    add('alert', '已逾期的计划', '/plans?view=overdue', 'red', items.filter(item => item.when < today));
+    add('upcoming', '计划截止 · 未来 7 天', '/plans?view=upcoming', 'amber', items.filter(item => item.when >= today));
   });
   await collect("travel", "旅行攻略", () => {
     const until = date(startMs + 30 * day);

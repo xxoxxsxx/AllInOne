@@ -6,6 +6,7 @@ import { FundingStore } from "./funding/store";
 import { dbQuery } from "./ledger/db";
 import { getRemindersDB } from "./reminders/store";
 import { plansDB } from "./plans";
+import { periodLabel, planHref, type Range } from "./plan-period";
 import { loadCatalog } from "./tools";
 import { getTravelDB } from "./travel/db";
 import { getDB } from "@/modules/stocks/store";
@@ -38,9 +39,9 @@ export async function searchRecords(input: string) {
   await collect("reminders", () => (getRemindersDB().prepare(`SELECT id,substr(text,1,42) AS title FROM reminders
     WHERE instr(lower(text), ?) ORDER BY id DESC LIMIT 6`).all(keyword) as Row[])
     .map(r => ({ title: r.title || `提醒 #${r.id}`, href: `/reminders#reminder-${r.id}` })));
-  await collect("plans", () => (plansDB().prepare(`SELECT id,year,title FROM plans
-    WHERE instr(lower(title), ?) ORDER BY year DESC,id DESC LIMIT 6`).all(keyword) as (Row & { year: number })[])
-    .map(r => ({ title: `${r.year} · ${r.title}`, href: `/plans?year=${r.year}#plan-${r.id}` })));
+  await collect("plans", () => (plansDB().prepare(`SELECT id,period,start_date AS start,end_date AS "end",title FROM plans
+    WHERE instr(lower(title), ?) ORDER BY start_date DESC,id DESC LIMIT 6`).all(keyword) as (Row & Range)[])
+    .map(r => ({ title: `${r.title} · ${periodLabel(r)}`, href: planHref(r.period, r.start, r.id) })));
   await collect("filmlog", () => (getFilmDb().prepare(`SELECT id,trim(brand || ' ' || film) AS title FROM film_rolls
     WHERE instr(lower(brand || ' ' || film || ' ' || camera || ' ' || lab), ?) ORDER BY id DESC LIMIT 6`).all(keyword) as Row[])
     .map(r => ({ title: r.title, href: `/filmlog#roll-${r.id}` })));

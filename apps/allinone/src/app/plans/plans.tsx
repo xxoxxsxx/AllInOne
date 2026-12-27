@@ -7,39 +7,16 @@ import { showToast } from "@/components/action-toast";
 import type { Plan } from "@/lib/plans";
 import { savePlanAction } from "./actions";
 import { PlanEditor } from "./editor";
+import { Overview, PeriodNav, percent } from "./overview";
+import { periodLabel, periodRange, periods, planHref, shiftDay, type Range } from "@/lib/plan-period";
 
-const filters = { all: "全部", open: "未完成", overdue: "已逾期", done: "已完成" };
+const filters = { all: "全部", open: "未完成", upcoming: "7 天内截止", overdue: "已逾期", done: "已完成" };
 type View = keyof typeof filters;
 
-function blank(year: number): Plan {
-  return { id: 0, version: 0, year, title: "", category: "", due: "", note: "",
+function blank(range: Range | null, today: string): Plan {
+  const dates = range?.period === "custom" ? periodRange("custom", today, shiftDay(today, 6)) : range ?? periodRange("month", today);
+  return { id: 0, version: 0, ...dates, title: "", category: "", due: dates.end, note: "",
     mode: "steps", steps: [], current: 0, target: 1, unit: "" };
-}
-
-function percent(ratio: number) {
-  return ratio >= 1 ? 100 : Math.min(99, Math.round(100 * ratio));
-}
-
-function Progress({ label, value, caption }: { label: string; value: number; caption: string }) {
-  return <div className="plan-stat">
-    <div className="plan-line"><strong>{label}</strong><b>{value}%</b></div>
-    <progress aria-label={label} max={100} value={value} />
-    <p>{caption}</p>
-  </div>;
-}
-
-function Overview({ year, today, plans }: { year: number; today: string; plans: Plan[] }) {
-  const start = Date.UTC(year, 0, 1);
-  const days = (Date.UTC(year + 1, 0, 1) - start) / 86400000;
-  const elapsed = Math.min(days, Math.max(0, (Date.parse(today) - start) / 86400000));
-  const completed = plans.filter(p => p.current >= p.target).length;
-  const total = plans.reduce((sum, p) => sum + Math.min(p.current / p.target, 1), 0);
-  return <section className="ui-panel plan-overview" aria-label={`${year} 年概览`}>
-    <Progress label="目标总进度" value={plans.length ? percent(total / plans.length) : 0}
-      caption={`已完成 ${completed} / ${plans.length} 个目标 · 各目标等权平均`} />
-    <Progress label={`${year} 年时间进度`} value={percent(elapsed / days)}
-      caption={elapsed === 0 ? (today.startsWith(String(year)) ? "今天是第一天" : "这一年还未开始") : `已过 ${elapsed} 天 · 全年 ${days} 天`} />
-  </section>;
 }
 
 function status(plan: Plan, today: string) {
@@ -54,7 +31,7 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
   const value = percent(plan.current / plan.target);
   const numeric = plan.mode === "number";
   const unit = numeric ? plan.unit : "项";
-  const due = plan.due === today ? "今天截止" : `${plan.due.slice(5).replace("-", "/")} 截止`;
+  const due = plan.due === today ? "今天截止" : `${plan.due} 截止`;
   function update(changes: Partial<Plan>) {
     start(async () => {
       try {
@@ -72,6 +49,7 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
       </div>
       <button type="button" className="ui-button" disabled={pending} onClick={edit}>编辑</button>
     </header>
+    <p className="plan-hint">{periods[plan.period]}计划 · {periodLabel(plan)}{plan.end < today ? " · 周期已结束" : ""}</p>
     <h2 data-sensitive>{plan.title}</h2>
     <div className="plan-line" data-sensitive>
       <span>{plan.current} / {plan.target} {unit}</span><b>{value}%</b>
@@ -99,48 +77,50 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
   </article>;
 }
 
-export function Plans({ year, today, plans, view }: { year: number; today: string; plans: Plan[]; view: View }) {
+export function Plans({ range, today, now, plans, view }: {
+  range: Range | null; today: string; now: number; plans: Plan[]; view: View;
+}) {
   const [editing, setEditing] = useState<Plan | null>(null);
   const params = useSearchParams();
   useEffect(() => {
     if (params.get("create") !== "plan") return;
-    setEditing(blank(year));
+    setEditing(blank(range, today));
     const url = new URL(window.location.href);
     url.searchParams.delete("create");
     window.history.replaceState(null, "", url);
-  }, [params, year]);
-  const currentYear = Number(today.slice(0, 4));
-  const shown = plans.filter(plan => view === "all" || (view === "open" ? plan.current < plan.target : status(plan, today) === view));
-  const href = `/plans?year=${year}`;
+  }, [params, range, today]);
+  const until = shiftDay(today, 7);
+  const shown = plans.filter(plan => {
+    if (view === "all") return true;
+    if (view === "open") return plan.current < plan.target;
+    if (view === "upcoming") return plan.current < plan.target && plan.due >= today && plan.due < until;
+    return status(plan, today) === view;
+  });
+  const href = planHref(range?.period ?? "all", range?.start ?? today);
+  const draft = blank(range, today);
+  const pages = { day: 20, week: 100, month: 400, year: 4800, custom: 50 }[draft.period];
   return <main className="plans">
     <header className="ui-heading">
-      <div><h1>年度计划</h1><p className="ui-subtitle">把目标拆成具体步骤，或按完成数量记录进度。</p></div>
-      <div className="ui-actions">
-        <nav className="plan-year" aria-label="切换年份">
-          {year > 1000 && <Link className="ui-button" aria-label="上一年" href={`/plans?year=${year - 1}`}>‹</Link>}
-          <strong>{year} 年</strong>
-          {year < 9999 && <Link className="ui-button" aria-label="下一年" href={`/plans?year=${year + 1}`}>›</Link>}
-        </nav>
-        {year !== currentYear && <Link className="ui-button" href="/plans">今年</Link>}
-        <button className="ui-button ui-primary" onClick={() => setEditing(blank(year))}>＋ 新建目标</button>
-      </div>
+      <div><h1>计划</h1><p className="ui-subtitle">选择计划周期，按步骤或数量记录进度。</p></div>
+      <button className="ui-button ui-primary" onClick={() => setEditing(draft)}>＋ 新建计划</button>
     </header>
-    <Overview year={year} today={today} plans={plans} />
+    <PeriodNav range={range} today={today} />
+    <Overview range={range} now={now} plans={plans} />
     {plans.length > 0 && <nav className="plan-filters" aria-label="目标状态">
       {Object.entries(filters).map(([key, title]) => <Link className="ui-button" key={key} scroll={false}
         aria-current={key === view ? "page" : undefined} href={key === "all" ? href : `${href}&view=${key}`}>{title}</Link>)}
     </nav>}
     {!plans.length ? <section className="ui-panel plan-empty">
-      <h2>写下 {year} 年的第一个目标</h2>
+      <h2>{range ? `还没有${periods[range.period]}计划` : "写下第一个计划"}</h2>
       <p>可以从空白开始，也可以选一个例子，改成自己的计划后再保存。</p>
       <div>
-        <button className="ui-button" onClick={() => setEditing({ ...blank(year), title: "读完 24 本书", category: "学习",
-          mode: "number", target: 24, unit: "本", note: "每月选 2 本书，读完后记下最有用的一句话。" })}>读完 24 本书 · 按数量</button>
-        <button className="ui-button" onClick={() => setEditing({ ...blank(year), title: "制作年度相册", category: "摄影",
-          steps: ["按月份整理照片", "精选 60 张照片", "完成排版和校对", "下单印刷并收货"].map(text => ({ text, done: false })) })}>制作年度相册 · 按步骤</button>
+        <button className="ui-button" onClick={() => setEditing({ ...draft, title: `阅读 ${pages} 页`, category: "学习",
+          mode: "number", target: pages, unit: "页", note: "睡前阅读，记下最有用的一句话。" })}>阅读 {pages} 页 · 按数量</button>
+        <button className="ui-button" onClick={() => setEditing({ ...draft, title: "整理照片", category: "摄影",
+          steps: ["导入照片", "挑选喜欢的照片", "调整色彩并导出", "备份原片"].map(text => ({ text, done: false })) })}>整理照片 · 按步骤</button>
       </div>
     </section> : !shown.length ? <div className="ui-panel plan-empty">没有符合条件的目标。<Link href={href}>查看全部</Link></div> :
       <div className="plan-grid">{shown.map(plan => <PlanCard key={plan.id} plan={plan} today={today} edit={() => setEditing(plan)} />)}</div>}
-    {editing && <PlanEditor plan={editing} close={() => setEditing(null)} />}
+    {editing && <PlanEditor plan={editing} today={today} close={() => setEditing(null)} />}
   </main>;
 }

@@ -8,7 +8,7 @@ function change(write: () => void) {
     write();
   } catch (error) {
     if (error instanceof PlanError) return error.message;
-    console.error("年度计划写入失败", error);
+    console.error("计划写入失败", error);
     return "操作失败，请稍后重试";
   }
   revalidatePath("/plans");
