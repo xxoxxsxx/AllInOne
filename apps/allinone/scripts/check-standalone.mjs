@@ -44,6 +44,7 @@ for (const dir of [root, ".next/static", "public"]) {
 
 for (const file of [
   `${root}/server.js`, `${root}/.next/BUILD_ID`, `${root}/.next/server/instrumentation.js`,
+  `${root}/.next/server/app/backups/page.js`,
   `${root}/node_modules/better-sqlite3/build/Release/better_sqlite3.node`,
   "public/framelab/index.html", "public/qrlab/index.html", "public/collage/index.html",
   "public/ui/theme.css", "public/ui/theme.js", "public/ui/controls.css", "public/stocks-assets/favicon.svg",

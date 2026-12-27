@@ -19,6 +19,10 @@
 public/**/attachments/**
 **/uploads/**
 **/backups/**
+# 备份中心的页面源码需要参与构建，备份数据仍然排除。
+!src/app/backups/*.ts
+!src/app/backups/*.tsx
+!src/app/backups/*.css
 **/*.db
 **/*.db-*
 **/*.sqlite
