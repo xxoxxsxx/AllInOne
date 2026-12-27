@@ -56,7 +56,7 @@
 .fl-editor-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 
 /* —— 列表 —— */
-.fl-collection{margin-top:46px}
+.fl-collection{margin-top:26px}
 .fl-collection-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}
 .fl-collection-head h2{font-size:var(--ui-section-size);margin:0}
 .fl-search{font-size:12px;width:min(300px,100%)}
@@ -115,11 +115,13 @@
   .fl-stats{grid-template-columns:repeat(3,1fr)}
   .fl-stats div:nth-child(3n+1){border-left:0}
   .fl-stats div:nth-child(n+4){border-top:1px solid var(--line)}
+  .fl-stats div:last-child{grid-column:span 2}
   /* 561-900px 时 fieldset 若仍排 3 列，日期输入只剩约 84px 宽，值显示不全 */
   .fl-fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){
   .fl-stats{grid-template-columns:repeat(2,1fr)}
   .fl-stats div{padding:14px 16px}
+  .fl-stats div:last-child{flex-direction:row-reverse;align-items:center;justify-content:space-between}
   .fl-stats div+div{border-left:0}
   /* 2 列布局恢复右列竖线 + 行间横线，行首格不带残留左边框 */
   .fl-stats div:nth-child(even){border-left:1px solid var(--line)}

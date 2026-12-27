@@ -1,32 +1,32 @@
 :root {
   color-scheme: light dark;
-  --ui-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --ui-number-font: "Avenir Next", "Segoe UI Variable Display", var(--ui-font);
-  --ui-bg: light-dark(#f6f6f2, #191b19);
-  --ui-surface: light-dark(#fdfdfb, #222522);
-  --ui-subtle: light-dark(#eef0ea, #2b302b);
-  --ui-border: light-dark(#e0e3db, #363c36);
-  --ui-text: light-dark(#252d27, #e8ebe5);
-  --ui-muted: light-dark(#5d665f, #adb6ab);
-  --ui-accent: light-dark(#406351, #a5c4ae);
-  --ui-action: light-dark(#303e35, #d4e2d6);
-  --ui-on-action: light-dark(#fff, #242d25);
-  --ui-selection: light-dark(#e8ede5, #313a31);
-  --ui-success: light-dark(#37664a, #a5cfaa);
-  --ui-warning: light-dark(#805736, #e5b989);
-  --ui-danger: light-dark(#963f38, #f2aaa1);
+  --ui-bg: light-dark(#f6f8fc, #10141d);
+  --ui-surface: light-dark(#fff, #191f2c);
+  --ui-subtle: light-dark(#f0f3f9, #232c3d);
+  --ui-border: light-dark(#e0e6ef, #30394c);
+  --ui-text: light-dark(#19243a, #eaf0fc);
+  --ui-muted: light-dark(#606e85, #a5b2c9);
+  --ui-accent: light-dark(#3459d1, #a1baff);
+  --ui-action: light-dark(#375cda, #9db6ff);
+  --ui-on-action: light-dark(#fff, #101e45);
+  --ui-selection: light-dark(#eaf0ff, #253559);
+  --ui-success: light-dark(#087a65, #63d4b3);
+  --ui-warning: light-dark(#a0580a, #f6bd74);
+  --ui-danger: light-dark(#bb3547, #ff9daa);
   --ui-on-danger: light-dark(#fff, #391917);
-  --ui-shadow: 0 1px 2px light-dark(#20291b08, #0003), 0 10px 28px light-dark(#20291b05, #0002);
+  --ui-shadow: 0 1px 2px light-dark(#172f5706, #0003), 0 4px 14px light-dark(#172f5705, #0001);
   --ui-motion-ease: cubic-bezier(.2, .75, .25, 1);
-  --ui-radius: 13px;
+  --ui-radius: 14px;
   --ui-control-radius: 8px;
   --ui-control-height: 40px;
   --ui-compact-height: 32px;
   --ui-label-size: 14px;
-  --ui-section-size: 18px;
+  --ui-section-size: 17px;
   --ui-body-size: 15px;
   --ui-caption-size: 13px;
-  --ui-title-size: clamp(1.85rem, 1.5rem + 1.15vw, 2.55rem);
+  --ui-title-size: clamp(24px, 20px + .75vw, 32px);
 }
 
 :root[data-theme="light"] { color-scheme: light; }

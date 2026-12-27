@@ -1,4 +1,5 @@
 import { HomeView } from "@/components/home-view";
+import "./home.css";
 import { loadCatalog } from "@/lib/tools";
 import { homeQueue } from "@/lib/home-queue";
 import { collectHomeModuleStats } from "@/lib/home-stats";

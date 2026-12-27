@@ -760,7 +760,7 @@ export function RemindersClient({ initialReminders, pushSettings, initialView, d
             </div>
           </div>
           {reminders.length === 0 ? (
-            <p className="rem-empty">还没有提醒。点击「新建提醒」创建第一条：支持单次、间隔重复与 cron 定时，可附图片。推送前请先在<a href="/channels">全局推送渠道</a>配置 Bark / 飞书 / Telegram。</p>
+            <p className="rem-empty"><strong>还没有提醒</strong>点击「新建提醒」安排第一条提醒，推送前请先配置<a href="/channels">推送渠道</a>。</p>
           ) : visible.length === 0 ? <p className="rem-empty">当前筛选下没有提醒。</p> : (
             <div className="rem-groups">
               {groups.map(group => (

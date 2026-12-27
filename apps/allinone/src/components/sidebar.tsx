@@ -10,16 +10,18 @@ import { toolHref } from "@/lib/tool-entry";
 import type { CategoryConfig, ToolConfig } from "@/lib/types";
 
 const siteLinks = [
-  { href: "/", label: "工作台概览" },
-  { href: "/status", label: "服务状态" },
-  { href: "/preferences", label: "显示偏好" },
-  { href: "/channels", label: "推送渠道" },
+  { href: "/", label: "工作台概览", icon: "dashboard" },
+  { href: "/status", label: "服务状态", icon: "pulse" },
+  { href: "/preferences", label: "显示偏好", icon: "sliders" },
+  { href: "/channels", label: "推送渠道", icon: "send" },
 ];
 
 export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories: CategoryConfig[] }) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -30,9 +32,19 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
       setRecent(readRecent());
     };
     sync();
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return;
+      event.preventDefault();
+      setCollapsed(false);
+      setExpanded(Boolean(menuButton.current?.getClientRects().length));
+      requestAnimationFrame(() => search.current?.focus());
+    }
+    window.addEventListener("keydown", focusSearch);
     window.addEventListener("storage", sync);
     window.addEventListener("portal-preferences", sync);
     return () => {
+      window.removeEventListener("keydown", focusSearch);
       window.removeEventListener("storage", sync);
       window.removeEventListener("portal-preferences", sync);
     };
@@ -72,7 +84,7 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
       if (tool.lifecycle !== "maintenance") pushRecent(tool.id);
     };
     const label = <><ToolIcon icon={tool.icon} /><span>{tool.name}</span>{newTab && <span aria-label="新标签页">↗</span>}</>;
-    const props = { className: "portal-link", title: tool.description, onClick, "aria-current": active ? "page" as const : undefined };
+    const props = { className: "portal-link", title: collapsed ? tool.name : tool.description, "aria-label": newTab ? `${tool.name}（新标签页）` : tool.name, onClick, "aria-current": active ? "page" as const : undefined };
     return newTab || (tool.integration !== "path" && tool.lifecycle !== "maintenance")
       ? <a href={href} {...props} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener noreferrer" : undefined}>{label}</a>
       : <Link href={href} {...props} prefetch={false}>{label}</Link>;
@@ -89,23 +101,36 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
   }
 
   return (
-    <aside className="portal-sidebar" onKeyDown={(event) => {
-      if (event.key === "Escape" && expanded) closeMenu();
+    <aside className="portal-sidebar" data-collapsed={collapsed} onKeyDown={(event) => {
+      if (event.key === "Escape") closeMenu();
     }}>
       <div className="portal-brand-row">
-        <Link href="/" className="portal-brand" onClick={closeMenu}>
-          <span aria-hidden="true">▦</span> 我的工具箱
+        <Link href="/" className="portal-brand" onClick={closeMenu} aria-label="我的工具箱">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="currentColor" d="M16 3 30 10 16 17 2 10Z" />
+            <path fill="currentColor" opacity=".72" d="m2 16 4-2 10 5 10-5 4 2-14 7Z" />
+            <path fill="currentColor" opacity=".45" d="m2 22 4-2 10 5 10-5 4 2-14 7Z" />
+          </svg>
+          <span>我的工具箱</span>
         </Link>
+        <button type="button" className="portal-fold" aria-expanded={!collapsed} aria-controls="portal-menu"
+          title={collapsed ? "展开侧栏" : "收起侧栏"} onClick={() => { setCollapsed(!collapsed); setQuery(""); }}>
+          <ToolIcon icon="panel" />
+        </button>
         <button ref={menuButton} type="button" className="portal-menu-button" aria-expanded={expanded}
-          aria-controls="portal-menu" onClick={() => setExpanded(!expanded)}>
-          {expanded ? "收起菜单" : "工具菜单"}
+          aria-label={expanded ? "收起菜单" : "工具菜单"} aria-controls="portal-menu" onClick={() => setExpanded(!expanded)}>
+          <ToolIcon icon={expanded ? "close" : "menu"} />
         </button>
       </div>
       <nav id="portal-menu" aria-label="工具箱导航" className="portal-menu" data-expanded={expanded}>
-        {!searching && <Link href="/" className="portal-link" onClick={closeMenu}
-          aria-current={pathname === "/" ? "page" : undefined}>{siteLinks[0].label}</Link>}
-        <input type="search" className="portal-search" aria-label="搜索工具" placeholder="搜索工具…"
-          value={query} onChange={(event) => setQuery(event.target.value)} />
+        <label className="portal-search">
+          <ToolIcon icon="search" />
+          <input type="search" ref={search} aria-label="搜索工具" placeholder="搜索工具" aria-keyshortcuts="/"
+            value={query} onChange={(event) => setQuery(event.target.value)} />
+          {!query && <kbd aria-hidden="true">/</kbd>}
+        </label>
+        {!searching && <Link href="/" className="portal-link" onClick={closeMenu} title={siteLinks[0].label}
+          aria-current={pathname === "/" ? "page" : undefined}><ToolIcon icon={siteLinks[0].icon} /><span>{siteLinks[0].label}</span></Link>}
         {!searching && shortcuts(favorites, "收藏")}
         {!searching && shortcuts(recent, "最近打开")}
         {filtered.length === 0 && <p className="portal-empty" role="status">{searching ? "没有匹配的工具" : "暂无可用工具"}</p>}
@@ -117,17 +142,16 @@ export function Sidebar({ tools, categories }: { tools: ToolConfig[]; categories
                 {toolLink(tool)}
                 <button type="button" className="portal-favorite" aria-pressed={favorites.includes(tool.id)}
                   aria-label={(favorites.includes(tool.id) ? "取消收藏 " : "收藏 ") + tool.name}
-                  onClick={() => toggleFavorite(tool.id)}>{favorites.includes(tool.id) ? "★" : "☆"}</button>
+                  onClick={() => toggleFavorite(tool.id)}><ToolIcon icon="star" /></button>
               </li>
             ))}</ul>
           </section>
         ))}
         {!searching && (
-          <section className="portal-group" aria-label="系统设置">
-            <h2>系统设置</h2>
-            <ul>{siteLinks.slice(1).map(({ href, label }) => (
-              <li key={href}><Link className="portal-link" href={href} onClick={closeMenu}
-                aria-current={pathname === href ? "page" : undefined}>{label}</Link></li>
+          <section className="portal-group portal-system" aria-label="系统设置">
+            <ul>{siteLinks.slice(1).map(({ href, label, icon }) => (
+              <li key={href}><Link className="portal-link" href={href} title={label} onClick={closeMenu}
+                aria-current={pathname === href ? "page" : undefined}><ToolIcon icon={icon} /><span>{label}</span></Link></li>
             ))}</ul>
           </section>
         )}

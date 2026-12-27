@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { clearAllPreferences, readFavorites, readRecent, writeTheme } from "@/lib/storage";
 
 type Theme = "light" | "dark" | "system";
@@ -22,7 +22,7 @@ export default function PreferencesPage() {
   const [cleared, setCleared] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const effectiveTheme = theme ?? currentTheme();
+  useEffect(() => { setTheme(currentTheme()); }, []);
 
   const applyTheme = (next: Theme) => {
     setTheme(next);
@@ -47,7 +47,7 @@ export default function PreferencesPage() {
   return (
     <div className="ui-settings">
       <header className="ui-heading ui-heading-stack">
-        <h1>偏好</h1>
+        <h1>显示偏好</h1>
         <p className="ui-subtitle">偏好仅保存在当前设备浏览器中，不影响工具业务数据。</p>
       </header>
 
@@ -59,9 +59,10 @@ export default function PreferencesPage() {
               key={option.value}
               type="button"
               className="category-chip"
-              aria-pressed={effectiveTheme === option.value}
+              aria-pressed={theme === option.value}
               onClick={() => applyTheme(option.value)}
             >
+              <span className="theme-preview" data-scheme={option.value} aria-hidden="true" />
               {option.label}
             </button>
           ))}
@@ -72,7 +73,7 @@ export default function PreferencesPage() {
       <div className="pref-card">
         <h2>本机数据</h2>
         <p className="pref-hint">
-          当前收藏 {readFavorites().length} 项，最近打开 {readRecent().length} 项。清除后不可恢复；CDK、股票、照片等业务数据不受影响。
+          {theme && `当前收藏 ${readFavorites().length} 项，最近打开 ${readRecent().length} 项。`}清除后不可恢复。CDK、股票、照片等业务数据不受影响。
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="danger-button" onClick={handleClear}>

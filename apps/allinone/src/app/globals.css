@@ -132,7 +132,11 @@ a {
 .tool-icon svg {
   width: 22px;
   height: 22px;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tag-badge {
@@ -331,9 +335,49 @@ a {
 }
 
 .theme-options {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.5cqi, 14px);
+  max-width: 580px;
+}
+.theme-options .category-chip { flex-direction: column; --control-padding: 8px; }
+.theme-preview {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: clamp(50px, 13cqi, 90px);
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+}
+.theme-preview::before, .theme-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  --preview-ink: #19243a;
+  --preview-accent: #375cda;
+  --preview-panel: #eaf0ff;
+  --preview-bg: #fff;
+  background:
+    linear-gradient(var(--preview-accent) 0 0) 9% 24% / 15% 10%,
+    linear-gradient(var(--preview-ink) 0 0) 9% 50% / 15% 7%,
+    linear-gradient(var(--preview-ink) 0 0) 9% 74% / 15% 7%,
+    linear-gradient(var(--preview-ink) 0 0) 51% 24% / 28% 9%,
+    linear-gradient(var(--preview-panel) 0 0) 84% 73% / 56% 41%,
+    linear-gradient(to right, var(--preview-panel) 30%, var(--preview-bg) 30%);
+  background-repeat: no-repeat;
+}
+.theme-preview::after {
+  --preview-ink: #eaf0fc;
+  --preview-accent: #9db6ff;
+  --preview-panel: #253559;
+  --preview-bg: #191f2c;
+}
+.theme-preview[data-scheme="light"]::after { display: none; }
+.theme-preview[data-scheme="system"]::after { clip-path: polygon(60% 0, 100% 0, 100% 100%, 40% 100%); }
+@media (max-width: 480px) {
+  .pref-card { padding: 16px 12px; }
+  .theme-options .category-chip { --control-padding: 6px 3px; font-size: 13px; }
 }
 
 .danger-button {

@@ -24,7 +24,7 @@
     "description": "资金路径、银行待入金、来源核实与分币种目标进度",
     "category": "finance",
     "tags": ["入金", "券商", "银行", "记账"],
-    "icon": "chart",
+    "icon": "wallet",
     "kind": "service",
     "entry": "/funding",
     "openMode": "same-tab",
@@ -71,7 +71,7 @@
       "相机拼图",
       "Frame Lab 相机拼图"
     ],
-    "icon": "image",
+    "icon": "camera",
     "kind": "static",
     "entry": "/framelab/",
     "openMode": "same-tab",
@@ -117,7 +117,7 @@
     "aliases": [
       "Photo Collage"
     ],
-    "icon": "image",
+    "icon": "collage",
     "kind": "static",
     "entry": "/collage/",
     "openMode": "same-tab",
@@ -152,7 +152,7 @@
     "description": "记录每卷胶卷从购买、拍摄到冲洗的故事",
     "category": "life",
     "tags": ["胶卷", "摄影", "冲洗", "库存"],
-    "icon": "image",
+    "icon": "film",
     "kind": "service",
     "entry": "/filmlog",
     "openMode": "same-tab",

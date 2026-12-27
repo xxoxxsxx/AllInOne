@@ -4,13 +4,6 @@ import { useState } from "react";
 import type { ToolConfig } from "@/lib/types";
 import { isFavorite, pushRecent, toggleFavorite } from "@/lib/storage";
 
-export const STATUS_LABEL: Record<string, string> = {
-  ok: "可访问",
-  unreachable: "暂不可用",
-  unknown: "未知",
-  unmonitored: "未监测",
-};
-
 // 详情页操作区：打开（按 openMode）+ 收藏切换。
 export function OpenButton({ tool }: { tool: ToolConfig }) {
   const external = tool.openMode === "new-tab";

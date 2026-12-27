@@ -600,8 +600,12 @@
 }
 .rem-list-header h2 { margin: 0; font-size: 18px; line-height: 1.3; }
 .rem-list-header p { margin: 5px 0 0; color: var(--text-2); font-size: 13px; }
-.rem-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.rem-filters .rem-button { padding: 7px 13px; font-size: 13px; }
+.rem-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.rem-filters .rem-button {
+  --control-height: var(--ui-compact-height);
+  --control-padding: 5px 10px;
+  font-size: 13px;
+}
 .rem-groups { display: grid; gap: 32px; }
 .rem-group { min-width: 0; }
 .rem-group-heading { border-bottom: 1px solid var(--border); margin-bottom: 14px; padding-bottom: 12px; }
@@ -631,6 +635,7 @@
   .rem-root { padding-inline: 0; }
   .rem-list-header { align-items: flex-start; }
   .rem-filters { width: 100%; }
+  .rem-filters .rem-button { --control-padding: 6px 4px; flex: auto; }
   .rem-list { grid-template-columns: 1fr; }
   .rem-card { padding: 16px; }
 

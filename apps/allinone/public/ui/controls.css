@@ -62,8 +62,8 @@
   --control-bg: var(--ui-action);
   --control-fg: var(--ui-on-action);
   --control-border: var(--ui-action);
-  --control-hover: color-mix(in srgb, var(--ui-action) 86%, var(--ui-text));
-  --control-shadow: inset 0 1px 0 #fff2, 0 2px 3px #171e1617;
+  --control-hover: color-mix(in srgb, var(--ui-action) 84%, var(--ui-text));
+  --control-shadow: inset 0 1px 0 #ffffff24, 0 2px 4px light-dark(#203d9226, #0003);
 }
 
 .ui-kit :is(
@@ -105,7 +105,14 @@
   color: var(--ui-text);
   font-family: var(--ui-font);
   font-size: var(--ui-label-size);
+  &::placeholder { color: color-mix(in srgb, var(--ui-muted) 85%, transparent); }
+  &:focus-visible {
+    outline: none;
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 15%, transparent);
+  }
 }
+.ui-kit :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--ui-action); }
 
 .ui-kit :is(a, button, summary, input, select, textarea):focus-visible {
   outline: 2px solid var(--ui-accent);

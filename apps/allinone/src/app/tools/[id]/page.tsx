@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OpenButton, STATUS_LABEL } from "@/components/tool-actions";
+import { OpenButton } from "@/components/tool-actions";
 import { ToolIcon } from "@/components/tool-icon";
-import { getStatuses } from "@/lib/health";
+import { getStatuses, STATUS_LABEL } from "@/lib/health";
 import { isEmbeddedTool } from "@/lib/tool-entry";
 import { loadCatalog } from "@/lib/tools";
 

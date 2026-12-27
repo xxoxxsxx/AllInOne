@@ -1,5 +1,5 @@
-import { STATUS_LABEL } from "@/components/tool-actions";
-import { getStatuses } from "@/lib/health";
+import { getStatuses, STATUS_LABEL } from "@/lib/health";
+import type { HealthState } from "@/lib/types";
 import { loadCatalog } from "@/lib/tools";
 import { schedulerHealth } from "@/lib/scheduler-health";
 
@@ -27,14 +27,14 @@ export default async function StatusPage() {
 
   const rows = tools.map((tool) => {
     const status = byId.get(tool.id);
-    const state = tool.integration === "external" ? "unmonitored" : (status?.state ?? "unknown");
+    const state: HealthState = tool.integration === "external" ? "unmonitored" : (status?.state ?? "unknown");
     return { tool, state, checkedAt: status?.checkedAt ?? null };
   }).sort((left, right) => Number(right.state === "unreachable") - Number(left.state === "unreachable"));
 
   return (
     <div className="service-workspace">
       <header className="ui-heading ui-heading-stack">
-        <h1>工具状态</h1>
+        <h1>服务状态</h1>
         <p className="ui-subtitle">状态来自服务端定期检查，“可访问”仅表示检查目标通过，不代表业务功能或通知链路正常。</p>
       </header>
       <section className="ui-panel">
@@ -51,7 +51,8 @@ export default async function StatusPage() {
           ))}</tbody>
         </table>
       </section>
-      <div className="ui-panel">
+      <section className="ui-panel">
+        <h2>工具可用性</h2>
         <table aria-label="各工具的服务状态">
           <thead><tr><th scope="col">工具</th><th scope="col">状态</th><th scope="col">最近检查</th></tr></thead>
           <tbody>
@@ -73,7 +74,7 @@ export default async function StatusPage() {
             })}
           </tbody>
         </table>
-      </div>
+      </section>
     </div>
   );
 }

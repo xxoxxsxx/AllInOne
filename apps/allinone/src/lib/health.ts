@@ -10,6 +10,13 @@ import type { HealthState, ToolStatus } from "./types";
 import { configDir } from "./tools";
 import { dataDir } from "./data-dir";
 
+export const STATUS_LABEL: Record<HealthState, string> = {
+  ok: "可访问",
+  unreachable: "暂不可用",
+  unknown: "未知",
+  unmonitored: "未监测",
+};
+
 const CHECK_INTERVAL_MS = 30_000;
 
 interface CacheEntry {

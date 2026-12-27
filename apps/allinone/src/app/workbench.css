@@ -1,7 +1,7 @@
 .portal-content .ui-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
   min-height: 0;
@@ -18,18 +18,19 @@
 .portal-content .ui-heading::before,
 .portal-content .ui-heading::after { content: none; }
 
+.portal-content :is(.fund-back, .rem-back, .docs-back, .fl-back, .travel-back, .channels-back)[href="/"] { display: none; }
 .portal-content .ui-heading-stack { display: block; }
 .portal-content .ui-heading .hero-meta span { color: var(--ui-muted); }
 .portal-content .ui-ledger .ui-title,
 .portal-content .ui-heading h1 {
   margin: 0;
   color: var(--ui-text);
-  font: 680 var(--ui-title-size)/1.2 var(--ui-font);
-  letter-spacing: -.032em;
+  font: 700 var(--ui-title-size)/1.25 var(--ui-font);
+  letter-spacing: -.015em;
 }
 
 .portal-content .ui-heading .ui-subtitle {
-  margin: 5px 0 0;
+  margin: 6px 0 0;
   color: var(--ui-muted);
   font-size: 14px;
   line-height: 1.55;
@@ -46,6 +47,20 @@
 }
 
 .portal-content .ui-heading-stack .ui-actions { margin-top: 16px; }
+.portal-content .rem-root > .ui-heading { margin-bottom: 0; }
+
+.portal-content :is(.rem-empty, .fl-empty, .travel-empty, .docs-empty) {
+  padding: clamp(28px, 5cqi, 52px) 18px;
+  border: 1px dashed color-mix(in srgb, var(--ui-muted) 24%, var(--ui-border));
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font: 400 var(--ui-label-size)/1.7 var(--ui-font);
+  text-align: center;
+  text-wrap: balance;
+}
+.portal-content .rem-empty a { color: var(--ui-accent); }
+.portal-content .rem-empty strong { display: block; margin-bottom: 4px; color: var(--ui-text); }
 
 .portal-content :is(.docs-card, .rem-card, .rem-editor, .rem-push-settings, .trip-card, .fl-card, .fl-stats, .fl-editor, .reminder-panel, .ts-shell .card, .pref-card, .detail-card) {
   border-radius: var(--ui-radius);
@@ -100,7 +115,15 @@
 .portal-content .fl-stats strong { font: 600 1.6rem/1.15 var(--ui-number-font); font-variant-numeric: tabular-nums; }
 .portal-content .pref-card { max-width: none; }
 
-.service-workspace .ui-panel { padding: 0; }
+.service-workspace { display: grid; gap: 18px; align-items: start; }
+.service-workspace .ui-heading { grid-column: 1 / -1; margin: 0; }
+.service-workspace .ui-panel { padding: 0; overflow: hidden; }
+.service-workspace .ui-panel h2 { margin: 16px; }
+.service-workspace .ui-panel p { margin: -8px 16px 16px; color: var(--ui-muted); font-size: var(--ui-caption-size); }
+.service-workspace thead { background: var(--ui-subtle); }
+@container workspace (min-width: 930px) {
+  .service-workspace { grid-template-columns: 1fr 1.2fr; }
+}
 .service-workspace table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; }
 .service-workspace :is(th, td) { padding: 10px clamp(8px, 1.7vw, 16px); text-align: start; overflow-wrap: anywhere; }
 .service-workspace th { color: var(--ui-muted); font-size: var(--ui-caption-size); font-weight: 650; }
