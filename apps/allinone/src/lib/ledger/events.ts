@@ -153,6 +153,7 @@ export type EventFormKind = EventType;
 
 export type EventFilters = {
   cdk: string;
+  noCdk?: "" | "1";
   counterpartyCode: string;
   dateFrom: string;
   dateTo: string;
@@ -1047,6 +1048,7 @@ export function parseEventFilters(source: SearchParamSource): EventFilters {
     dateTo: normalizeDateInput(getQueryValue(source, "dateTo")) || defaults.dateTo,
     eventType: isEventKind(eventType) ? eventType : "",
     cdk: normalizeCdk(getQueryValue(source, "cdk")),
+    noCdk: getQueryValue(source, "noCdk") === "1" ? "1" : "",
     note: normalizeNote(getQueryValue(source, "note")),
     packageCode: normalizeCode(getQueryValue(source, "packageCode")),
     platformCode: normalizeCode(getQueryValue(source, "platformCode")),
@@ -1083,6 +1085,11 @@ function buildEventFilterWhere(filters: EventFilters) {
   if (filters.eventType) {
     values.push(filters.eventType);
     conditions.push(`e.event_type = $${values.length}`);
+  }
+
+  if (filters.noCdk) {
+    // 补填 CDK 后仍保留台账编号，按当前 CDK 是否为空判断。
+    conditions.push("e.cdk is null");
   }
 
   if (filters.cdk) {
@@ -1987,6 +1994,7 @@ export function getDefaultEventFilters(useToday = false) {
     dateTo: today,
     eventType: "",
     cdk: "",
+    noCdk: "",
     note: "",
     packageCode: "",
     platformCode: "",
@@ -2003,6 +2011,10 @@ export function getEventListTitle(filters: EventFilters) {
 
   if (filters.dateFrom || filters.dateTo) {
     parts.push("按日期筛选");
+  }
+
+  if (filters.noCdk) {
+    parts.push("无 CDK");
   }
 
   if (filters.cdk) {

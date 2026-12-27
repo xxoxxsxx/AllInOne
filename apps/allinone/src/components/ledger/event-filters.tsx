@@ -77,6 +77,7 @@ export function EventFiltersForm({
     filters.dateTo,
     filters.eventType,
     filters.cdk,
+    filters.noCdk,
     filters.note,
     filters.packageCode,
     filters.platformCode,
@@ -124,16 +125,23 @@ export function EventFiltersForm({
           </select>
         </label>
 
-        <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-foreground">CDK</span>
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
+            <label htmlFor="filter-cdk">CDK</label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" name="noCdk" value="1" defaultChecked={filters.noCdk === "1"} />
+              仅看无 CDK
+            </label>
+          </div>
           <input
+            id="filter-cdk"
             type="text"
             name="cdk"
             defaultValue={filters.cdk}
-            placeholder="输入 CDK"
+            placeholder="输入 CDK 或台账编号"
             className="h-11 rounded-2xl border border-border bg-white px-4 text-sm uppercase outline-none transition focus:border-accent"
           />
-        </label>
+        </div>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
