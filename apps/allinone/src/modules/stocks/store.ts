@@ -23,13 +23,15 @@ import {
 } from "./decimal";
 
 // v20：双行情源；v21：重新评估档位。
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 export type Stock = {
   ID: number;
   Symbol: string;
   Note: string;
   Enabled: boolean;
+  Group?: string;
+  Rank?: number;
   ReferenceBuy: string;
   LastPrice: string;
   Open: string;
@@ -193,6 +195,7 @@ CREATE TABLE IF NOT EXISTS levels (id INTEGER PRIMARY KEY, stock_id INTEGER NOT 
   enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), generation INTEGER NOT NULL DEFAULT 1, alerted_generation INTEGER,
   mode TEXT NOT NULL DEFAULT 'once' CHECK(mode IN ('once','repeat')),
   cooldown INTEGER NOT NULL DEFAULT 60 CHECK(cooldown BETWEEN 1 AND 10080),
+  cooldown_enabled INTEGER NOT NULL DEFAULT 0,
   last_attempt TEXT NOT NULL DEFAULT '',
   max_alerts INTEGER NOT NULL DEFAULT 0 CHECK(max_alerts BETWEEN 0 AND 1000),
   uid TEXT NOT NULL DEFAULT '');
@@ -220,6 +223,10 @@ INSERT OR IGNORE INTO quota_state(id) VALUES(1);
 `;
 
 const UPGRADE_COLUMNS: Array<[string, string, string]> = [
+  ["stocks", "group_name", "TEXT NOT NULL DEFAULT ''"],
+  ["stocks", "sort_rank", "INTEGER NOT NULL DEFAULT 0"],
+  ["settings", "merge_alerts", "INTEGER NOT NULL DEFAULT 0"],
+  ["levels", "cooldown_enabled", "INTEGER NOT NULL DEFAULT 0"],
   ["settings", "quota_per_minute", "INTEGER NOT NULL DEFAULT 8"],
   ["settings", "quota_per_day", "INTEGER NOT NULL DEFAULT 800"],
   ["runs", "wait_until", "INTEGER NOT NULL DEFAULT 0"],
@@ -369,7 +376,7 @@ export function getRunProgress(db: Database.Database, id:number) {
 }
 
 export function listStocks(db: Database.Database): Stock[] {
-  const rows = db.prepare(`SELECT s.id,s.symbol,s.note,s.enabled,s.reference_buy,
+  const rows = db.prepare(`SELECT s.id,s.symbol,s.note,s.enabled,s.reference_buy,s.group_name,s.sort_rank,
     COALESCE(price.price,'') AS last_price,COALESCE(price.quote_at,'') AS last_at,COALESCE(price.source,'') AS last_source,
     COALESCE(price.previous_close,'') AS prev_close,COALESCE(price.open,'') AS open,
     COALESCE(latest.status,'') AS last_status,COALESCE(latest.error,'') AS last_error,
@@ -384,6 +391,8 @@ export function listStocks(db: Database.Database): Stock[] {
       Symbol: String(r.symbol),
       Note: String(r.note),
       Enabled: Number(r.enabled) === 1,
+      Group: String(r.group_name),
+      Rank: Number(r.sort_rank),
       ReferenceBuy: String(r.reference_buy),
       LastPrice: String(r.last_price),
       Open: String(r.open),
@@ -596,7 +605,7 @@ export function barkSettings(db: Database.Database): { URL: string; Key: string;
 
 // —— 档位 ——
 export function listLevels(db: Database.Database, stockID: number): Level[] {
-  const rows = db.prepare(`SELECT id,stock_id,side,target,note,enabled,generation,alerted_generation,mode,cooldown,last_attempt,max_alerts,uid FROM levels WHERE stock_id=? ORDER BY id`).all(stockID) as Array<Record<string, unknown>>;
+  const rows = db.prepare(`SELECT id,stock_id,side,target,note,enabled,generation,alerted_generation,mode,cooldown,cooldown_enabled,last_attempt,max_alerts,uid FROM levels WHERE stock_id=? ORDER BY id`).all(stockID) as Array<Record<string, unknown>>;
   return rows.map((r) => ({
     ID: Number(r.id),
     StockID: Number(r.stock_id),
@@ -609,7 +618,7 @@ export function listLevels(db: Database.Database, stockID: number): Level[] {
     AlertedGeneration: null as unknown as number | null,
     State: Number(r.enabled) === 1 ? "" : "已暂停",
     Mode: String(r.mode),
-    Cooldown: Number(r.cooldown),
+    Cooldown: r.cooldown_enabled ? Number(r.cooldown) : 0,
     LastAttempt: String(r.last_attempt),
     Profit: "",
     Gap: "",
@@ -656,6 +665,20 @@ export function dueLevels(db: Database.Database, stockID: number, price: Decimal
   else if (buy) out.push(buy);
   if (sell) out.push(sell);
   return out;
+}
+
+export function reviewPrices(db: Database.Database, n: NotificationRow) {
+  // 只比较后续轮次、行情时间也晚于触发时刻的快照，避免把重复的旧报价算作走势。
+  const rows = db.prepare(`SELECT price,quote_at FROM results WHERE symbol=? AND status='ok'
+    AND run_id>? AND CAST(price AS REAL)>0 AND julianday(quote_at)>julianday(?)
+    AND julianday(quote_at)>julianday(?) ORDER BY julianday(quote_at),run_id`)
+    .all(n.Symbol, n.RunID, n.CreatedAt, n.QuoteAt) as Array<{price:string; quote_at:string}>;
+  if (!rows.length) return [];
+  const first = rows[0], latest = rows[rows.length - 1];
+  return (first.quote_at === latest.quote_at ? [latest] : [first, latest]).map((row, i) => ({
+    label: i === 0 && first.quote_at !== latest.quote_at ? '首笔' : '最新',
+    at: row.quote_at, price: row.price, change: dayMove(row.price, n.Price)[1],
+  }));
 }
 
 export function listNotifications(db: Database.Database, symbol: string): NotificationRow[] {

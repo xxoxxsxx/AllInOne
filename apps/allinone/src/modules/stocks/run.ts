@@ -90,6 +90,8 @@ export async function runOnce(
       if (capped) return status;
       return null;
     };
+    const merge = value(db, `SELECT merge_alerts FROM settings WHERE id=1`) === '1';
+    const pending: Array<{ stock: Stock; quote: Quote }> = [];
     for (const s of stocks) {
       let skip = canQuery(s);
       if (skip) {
@@ -139,12 +141,33 @@ export async function runOnce(
         skip = canQuery(s);
         if (skip) {
           status = skip;
+        } else if (merge && !v.AlertStatus) {
+          pending.push({ stock: s, quote: q });
+          status = '等待合并判断';
         } else {
           status = await alert(db, id, s, q, fetched, tz);
         }
         db.prepare(`UPDATE results SET alert_status=? WHERE run_id=? AND symbol=?`).run(status, id, s.Symbol);
       }
     }
+    // 合并模式在查询结束后重新核验行情、股票状态、时段与渠道，再按渠道发送。
+    let batch: PreparedAlert[] = [];
+    let length = 0;
+    for (const { stock, quote } of pending) {
+      if (length >= 2800) {
+        await deliver(db, id, batch);
+        batch = [];
+        length = 0;
+      }
+      const item = canQuery(stock) || prepareAlert(db, id, stock, quote, new Date(), tz);
+      if (typeof item === 'string') {
+        db.prepare(`UPDATE results SET alert_status=? WHERE run_id=? AND symbol=?`).run(item, id, stock.Symbol);
+      } else {
+        batch.push(item);
+        length += item.body.length + stock.Symbol.length + 4;
+      }
+    }
+    if (batch.length) await deliver(db, id, batch);
   } finally {
     db.prepare(`UPDATE runs SET wait_until=0 WHERE id=?`).run(id);
     finishRun(db, id, reason);
@@ -206,6 +229,16 @@ export async function alert(
   fetched: Date,
   tz: StockTimezone,
 ): Promise<string> {
+  const item = prepareAlert(db, runID, s, q, fetched, tz);
+  return typeof item === 'string' ? item : deliver(db, runID, [item]);
+}
+
+type PreparedAlert = {
+  id: number; symbol: string; body: string; levels: Level[];
+  config: ReturnType<typeof getChannelConfig>; channels: string[];
+};
+
+function prepareAlert(db: Database, runID: number, s: Stock, q: Quote, fetched: Date, tz: StockTimezone): string | PreparedAlert {
   // 每次告警实时读取，设置保存后下一次触价即可生效；关闭不创建发送记录或占用档位额度。
   const policy = getModulePolicy(db, "stocks", false);
   if (!policy.enabled) return "股票自动推送已关闭";
@@ -216,10 +249,11 @@ export async function alert(
   if (!current || !current.Enabled || current.Symbol !== s.Symbol) {
     return "股票已变更，未触价";
   }
-  const levels = dueLevels(db, s.ID, q.Price);
-  if (levels.length === 0) {
-    return "价格未命中已启用的提醒";
-  }
+  const hits = dueLevels(db, s.ID, q.Price);
+  if (!hits.length) return "价格未命中已启用的提醒";
+  const levels = hits.filter(l => !l.Cooldown || !l.LastAttempt ||
+    !(Date.parse(l.LastAttempt) + l.Cooldown * 60000 > fetched.getTime()));
+  if (!levels.length) return "命中档位冷却中，未重复推送";
   // 渠道配置统一来自全局推送渠道中心（与证件夹/提醒事项共用）；行情设置表里的旧渠道字段已退役。
   const c = filterModuleChannels(getChannelConfig(), policy);
   const channels = enabledChannels(c);
@@ -253,16 +287,33 @@ export async function alert(
     return `${side} ${op} ${formatPrice(l.Target)} USD${l.Note ? `\n备注：${l.Note}` : ""}`;
   });
   const body = `${lines.join("\n")}\n查询价 ${stringFixed(q.Price, 2)} USD · 行情时间 ${q.At.toISOString().replace(/\.\d{3}Z$/, "Z")} · ${q.Source}\n仅供提醒，非交易指令`;
+  return { id, symbol: s.Symbol, body, levels, config: c, channels };
+}
+
+async function deliver(db: Database, runID: number, batch: PreparedAlert[]): Promise<string> {
+  const first = batch[0];
+  const title = `触价提醒 · ${batch.length === 1 ? first.symbol : `${batch.length} 只股票`}`;
+  const body = batch.length === 1 ? first.body : batch.map(item => `${item.symbol}\n${item.body}`).join('\n\n');
   const results: Array<{ Name: string; Status: string; Error: string }> = [];
-  for (const name of channels) {
-    updateChannel(db, id, name, "发送中", "");
-    const outcome = await sendChannel(c, name, `触价提醒 · ${s.Symbol}`, body);
-    updateChannel(db, id, name, outcome.status, outcome.error);
+  for (const name of first.channels) {
+    for (const item of batch) updateChannel(db, item.id, name, "发送中", "");
+    const outcome = await sendChannel(first.config, name, title, body);
+    for (const item of batch) updateChannel(db, item.id, name, outcome.status, outcome.error);
     results.push({ Name: name, Status: outcome.status, Error: outcome.error });
   }
   const status = channelStatusOf(results);
   const detail = status !== "成功" ? "请查看各渠道发送结果" : "";
-  finishAttempt(db, id, runID, s.Symbol, status, detail);
+  db.transaction(() => {
+    const stamp = now();
+    const mark = db.prepare(`UPDATE levels SET last_attempt=? WHERE id=? AND uid=? AND generation=? AND side=? AND target=? AND cooldown_enabled=1`);
+    for (const item of batch) {
+      finishAttempt(db, item.id, runID, item.symbol, status, detail);
+      if (status === '失败') continue;
+      for (const l of item.levels) {
+        if (l.Cooldown) mark.run(stamp, l.ID, l.UID, l.Generation, l.Side, l.Target);
+      }
+    }
+  })();
   return status;
 }
 

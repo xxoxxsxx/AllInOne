@@ -2,11 +2,11 @@ import Link from "next/link";
 
 import { ActionFlash } from "@/components/action-toast";
 import {
-  apiKeyOf,
+  quoteSourceOf,
+  getQuotaStatus,
   getDB,
   listRuns,
   listStocks,
-  notificationSettings,
   queryWindows,
   schedules,
   setReturns,
@@ -19,7 +19,10 @@ import { quoteReadiness, readiness } from "@/modules/stocks/readiness";
 import { dateKey, displayClock } from "@/modules/stocks/tz";
 import type { Level } from "@/modules/stocks/store";
 import { flashText, money, statusText } from "./display";
-import { stockReferenceAction } from "./actions";
+import { stockReferenceAction, stockBatchAction } from "./actions";
+import { getChannelConfig } from '@/lib/channels/center';
+import { filterModuleChannels, getModulePolicy } from '@/lib/channels/module-policy';
+import { normalizeQuoteProvider, QUOTE_PROVIDER_LABELS } from '@/modules/stocks/quote';
 import { LevelToggleForm, RunNowButton, StockDialog, WatchFilter } from "./stocks-client";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +54,7 @@ function PriceLevelCard({ stockID, side, level }: {
               ? `每时段上限 ${level.MaxAlerts} 次`
               : "上限继承查询时段"}
         </small>
+        {level.Cooldown > 0 && <small>冷却 {level.Cooldown} 分钟</small>}
         <small className="price-edit">修改提醒 →</small>
       </Link>
       <span className="price-chip-actions">
@@ -74,7 +78,8 @@ export default async function StocksHomePage({
   const tz = timezoneValue(db);
   const nowD = new Date();
   const todayAlerts = todayAlertSummary(db, nowD, tz);
-  const stocks = listStocks(db);
+  const stocks = listStocks(db).sort((a, b) => (a.Rank || Infinity) - (b.Rank || Infinity));
+  const groups = [...new Set(stocks.map(s => s.Group || ''))].sort();
   for (const s of stocks) {
     const { levels, window } = levelUsage(db, s.ID, s.Symbol, nowD, tz);
     for (const l of levels) {
@@ -107,7 +112,12 @@ export default async function StocksHomePage({
     }
   }
   const activeStocks = stocks.filter((s) => s.Enabled).length;
-  const keySet = apiKeyOf(db) !== "";
+  const source = quoteSourceOf(db);
+  const provider = normalizeQuoteProvider(source.provider);
+  const keySet = !!(provider === 'finnhub' ? source.finnhubKey : source.twelvedataKey).trim();
+  const quota = getQuotaStatus(db, nowD);
+  const remaining = Math.max(0, quota.dayLimit - quota.dayUsed);
+  const errors = stocks.filter(s => s.Enabled && ['error', 'interrupted'].includes(s.LastStatus));
   const runs = listRuns(db);
   const scheds = schedules(db);
   let next: Date | null = null;
@@ -135,7 +145,9 @@ export default async function StocksHomePage({
       }
     }
   }
-  const items = readiness(notificationSettings(db), keySet, next !== null, nowD);
+  const policy = getModulePolicy(db, 'stocks', false);
+  const items = readiness(filterModuleChannels(getChannelConfig(), policy), keySet, next !== null, nowD);
+  if (!policy.enabled) items[0] = '股票自动推送已关闭，查询行情时不发送提醒';
 
   return (
     <div>
@@ -177,6 +189,12 @@ export default async function StocksHomePage({
         )}
       </section>
 
+      <div className="info-strip" role="status">
+        <strong>{QUOTE_PROVIDER_LABELS[provider]} · 本地行情用量</strong>　每分钟 {quota.minuteUsed}/{quota.minuteLimit} · 过去 24 小时 {quota.dayUsed}/{quota.dayLimit} · <Link href="/stocks/settings#market-title">额度设置</Link>
+        {remaining === 0 ? <p>24 小时额度已用尽，请等待滚动释放。</p> : remaining < activeStocks ? <p>仅余 {remaining} 次，可能无法查完全部监控股票。</p> : null}
+        {quota.retryAfterMs > 0 && <p>行情限流中，约 {Math.ceil(quota.retryAfterMs / 1000)} 秒后可重试。</p>}
+        {errors.length > 0 && <p data-sensitive>最近查询异常，显示的可能是旧报价：{errors.map(s => <a key={s.ID} href={`#stock-${s.ID}`}>{s.Symbol} </a>)}</p>}
+      </div>
       <a className="stock-status-link" href="#stock-status">今日提醒 · {todayAlerts.length} 只股票 · 查看监控状态 ↓</a>
       <div className="home-layout ui-split">
         <section className="card stock-list-pane" id="monitoring-list">
@@ -207,8 +225,20 @@ export default async function StocksHomePage({
                     <option value="capped">本时段全部档位已达上限</option>
                   </select>
                 </label>
+                <label>分组
+                  <select id="stock-group" defaultValue="">
+                    <option value="">全部分组</option>
+                    {groups.map(g => <option key={g} value={`g:${g}`}>{g || '未分组'}</option>)}
+                  </select>
+                </label>
                 <span id="stock-count" aria-live="polite"></span>
               </div>
+              <form action={stockBatchAction} id="stock-batch" className="batch-actions">
+                <label className="check"><input type="checkbox" id="stock-select-all" />全选当前结果</label>
+                <button name="op" value="pause">暂停所选</button>
+                <button name="op" value="enable">恢复所选</button>
+                <span id="selected-count" aria-live="polite" />
+              </form>
               <WatchFilter />
               <div className="watch-columns" aria-hidden="true">
                 <span>股票 / 报价</span>
@@ -222,12 +252,17 @@ export default async function StocksHomePage({
                     className="watch-item"
                     id={`stock-${s.ID}`}
                     key={s.ID}
+                    data-group={`g:${s.Group || ''}`}
                     data-symbol={s.Symbol}
                     data-note={s.Note}
                     data-enabled={s.Enabled ? "true" : "false"}
                     data-capped={s.WindowCapped ? "true" : "false"}
                   >
                     <div className="watch-overview">
+                      <label className="check batch-choice">
+                        <input type="checkbox" name="stock" form="stock-batch" value={s.ID} aria-label={`选择 ${s.Symbol}`} />
+                        <span data-sensitive>{s.Group || '未分组'}{s.Rank ? ` · 排序 ${s.Rank}` : ''}</span>
+                      </label>
                       <div className="watch-item-head">
                         <div>
                           <Link className="stock-symbol" href={`/stocks/${s.ID}`}>
@@ -241,7 +276,8 @@ export default async function StocksHomePage({
                         <Link className="primary-link" href={`/stocks/${s.ID}#price-levels`}>
                           管理提醒价格
                         </Link>
-                        <Link href={`/stocks/${s.ID}#stock-settings`}>修改股票</Link>
+                        <Link href={`/stocks/${s.ID}#stock-settings`}>修改股票 / 分组排序</Link>
+                        <Link href={`/stocks/${s.ID}#triggers`}>触价复盘</Link>
                         <Link href={`/stocks/${s.ID}#delete-stock`}>删除股票</Link>
                       </div>
                       <div className="watch-item-meta">

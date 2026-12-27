@@ -417,7 +417,22 @@
 :where(.ts-shell) .stock-rail .card { margin: 0; padding: 16px; overflow-wrap: anywhere; }
 :where(.ts-shell) .stock-rail .today-alert-list { grid-template-columns: minmax(0, 1fr); }
 :where(.ts-shell) .stock-rail :is(.run-item, .run-row, .today-alert-levels) { flex-wrap: wrap; }
-:where(.ts-shell) .watch-toolbar { min-width: 0; }
+:where(.ts-shell) .watch-toolbar { min-width: 0; flex-wrap: wrap; }
+.ts-shell .watch-toolbar select { max-width: 100%; }
+.ts-shell .batch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.ts-shell .batch-actions .check, .ts-shell .batch-choice { min-height: 44px; margin: 0; cursor: pointer; overflow-wrap: anywhere; }
+.ts-shell .batch-actions button { min-height: 44px; }
+.ts-shell .batch-actions input, .ts-shell .batch-choice input { flex: none; width: 20px; height: 20px; }
+.ts-shell #triggers .record-list li { position: relative; padding-left: 16px; border-left: 2px solid var(--ui-border); }
+.ts-shell #triggers .record-list li::before { content: ''; position: absolute; top: 17px; left: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+@media (max-width: 600px) {
+  .ts-shell .batch-actions .check { flex-basis: 100%; }
+  .ts-shell .batch-actions button { flex: 1; }
+  .ts-shell .watch-toolbar label { flex: 1 1 140px; }
+}
+@media (min-width: 960px) {
+  .ts-shell .stock-form, .ts-shell .level-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 :where(.ts-shell) .watch-toolbar label { min-width: 0; }
 :where(.ts-shell) :is(.settings-page, .schedule-page) { max-width: 1100px; }
 :where(.ts-shell) .stock-status-link { display: inline-block; margin-bottom: 12px; font-size: var(--ui-caption-size); }

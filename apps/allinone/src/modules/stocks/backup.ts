@@ -19,6 +19,7 @@ export type BackupLevel = {
   note: string;
   mode: string;
   cooldown: number;
+  cooldown_enabled?: boolean;
   max_alerts: number;
   enabled: boolean;
   alerted: boolean;
@@ -26,6 +27,8 @@ export type BackupLevel = {
 };
 
 export type BackupStock = {
+  group_name?: string;
+  sort_rank?: number;
   symbol: string;
   note: string;
   reference_buy: string;
@@ -49,6 +52,7 @@ export type ConfigBackup = {
   version: number;
   created_at: string;
   settings: {
+    merge_alerts?: boolean;
     api_key: string;
     bark_url: string;
     bark_key: string;
@@ -73,11 +77,11 @@ export type ConfigBackup = {
 };
 
 export function exportConfig(db: Database): ConfigBackup {
-  const s = db.prepare(`SELECT api_key,bark_url,bark_key,bark_local,bark_enabled,feishu_webhook,feishu_secret,feishu_enabled,
+  const s = db.prepare(`SELECT merge_alerts,api_key,bark_url,bark_key,bark_local,bark_enabled,feishu_webhook,feishu_secret,feishu_enabled,
     tg_token,tg_chat_id,tg_enabled,timezone,default_alerts,proxy_url,bark_proxy,feishu_proxy,tg_proxy FROM settings WHERE id=1`).get() as Record<string, unknown>;
   const stocks: BackupStock[] = [];
   const ids = new Map<number, number>();
-  const stockRows = db.prepare(`SELECT id,symbol,note,enabled,reference_buy FROM stocks ORDER BY symbol`).all() as Array<Record<string, unknown>>;
+  const stockRows = db.prepare(`SELECT id,symbol,note,enabled,reference_buy,group_name,sort_rank FROM stocks ORDER BY symbol`).all() as Array<Record<string, unknown>>;
   for (const r of stockRows) {
     const id = Number(r.id);
     ids.set(id, stocks.length);
@@ -85,11 +89,13 @@ export function exportConfig(db: Database): ConfigBackup {
       symbol: String(r.symbol),
       note: String(r.note),
       reference_buy: String(r.reference_buy),
+      group_name: String(r.group_name),
+      sort_rank: Number(r.sort_rank),
       enabled: Number(r.enabled) === 1,
       levels: [],
     });
   }
-  const levelRows = db.prepare(`SELECT stock_id,side,target,note,mode,cooldown,enabled,COALESCE(alerted_generation=generation,0) AS alerted,last_attempt,max_alerts FROM levels ORDER BY id`).all() as Array<Record<string, unknown>>;
+  const levelRows = db.prepare(`SELECT stock_id,side,target,note,mode,cooldown,cooldown_enabled,enabled,COALESCE(alerted_generation=generation,0) AS alerted,last_attempt,max_alerts FROM levels ORDER BY id`).all() as Array<Record<string, unknown>>;
   for (const r of levelRows) {
     const stockID = Number(r.stock_id);
     const idx = ids.get(stockID);
@@ -100,6 +106,7 @@ export function exportConfig(db: Database): ConfigBackup {
       note: String(r.note),
       mode: String(r.mode),
       cooldown: Number(r.cooldown),
+      cooldown_enabled: r.cooldown_enabled === 1,
       enabled: Number(r.enabled) === 1,
       alerted: Number(r.alerted) === 1,
       last_attempt: String(r.last_attempt),
@@ -125,6 +132,7 @@ export function exportConfig(db: Database): ConfigBackup {
     created_at: now(),
     settings: {
       api_key: String(s.api_key),
+      merge_alerts: s.merge_alerts === 1,
       bark_url: String(s.bark_url),
       bark_key: String(s.bark_key),
       bark_local: Number(s.bark_local) === 1,
@@ -205,6 +213,10 @@ export function validateConfig(b: ConfigBackup): void {
     if (!SYMBOL_RE.test(stock.symbol) || seen.has(stock.symbol) || stock.note.length > 200) {
       throw new Error("备份股票代码重复、无效或备注过长");
     }
+    const rank = stock.sort_rank ?? 0;
+    if (typeof (stock.group_name ?? '') !== 'string' || (stock.group_name ?? '').length > 32 || !Number.isInteger(rank) || rank < 0 || rank > 9999) {
+      throw new Error('备份股票分组或排序无效');
+    }
     if (stock.reference_buy !== "") {
       stock.reference_buy = parseTarget(stock.reference_buy);
     }
@@ -216,7 +228,7 @@ export function validateConfig(b: ConfigBackup): void {
       if (
         (l.side !== "buy" && l.side !== "sell" && l.side !== "review") ||
         (l.mode !== "once" && l.mode !== "repeat") ||
-        l.cooldown < 1 ||
+        !Number.isInteger(l.cooldown) || l.cooldown < 1 ||
         l.cooldown > 10080 ||
         l.max_alerts < 0 ||
         l.max_alerts > 1000 ||
@@ -260,13 +272,14 @@ export function importConfig(db: Database, b: ConfigBackup, proxyLatency: string
     const s = b.settings;
     db.prepare(`UPDATE settings SET api_key=?,bark_url=?,bark_key=?,bark_local=?,bark_enabled=?,feishu_webhook=?,feishu_secret=?,feishu_enabled=?,tg_token=?,tg_chat_id=?,tg_enabled=?,timezone=?,default_alerts=?,proxy_url=?,proxy_latency_ms=?,proxy_tested_at=?,bark_proxy=?,feishu_proxy=?,tg_proxy=? WHERE id=1`)
       .run(s.api_key, s.bark_url, s.bark_key, s.bark_local ? 1 : 0, s.bark_enabled ? 1 : 0, s.feishu_webhook, s.feishu_secret, s.feishu_enabled ? 1 : 0, s.tg_token, s.tg_chat_id, s.tg_enabled ? 1 : 0, s.timezone, s.default_alerts, s.proxy_url, proxyLatency, testedAt, s.bark_proxy ? 1 : 0, s.feishu_proxy ? 1 : 0, s.tg_proxy ? 1 : 0);
+    db.prepare('UPDATE settings SET merge_alerts=? WHERE id=1').run(Number(s.merge_alerts === true));
     for (const stock of b.stocks) {
-      const res = db.prepare(`INSERT INTO stocks(symbol,note,enabled,reference_buy) VALUES(?,?,?,?)`)
-        .run(stock.symbol, stock.note, stock.enabled ? 1 : 0, stock.reference_buy);
+      const res = db.prepare(`INSERT INTO stocks(symbol,note,enabled,reference_buy,group_name,sort_rank) VALUES(?,?,?,?,?,?)`)
+        .run(stock.symbol, stock.note, stock.enabled ? 1 : 0, stock.reference_buy, stock.group_name ?? '', stock.sort_rank ?? 0);
       const id = Number(res.lastInsertRowid);
       for (const l of stock.levels) {
-        db.prepare(`INSERT INTO levels(stock_id,side,target,note,mode,cooldown,enabled,alerted_generation,last_attempt,max_alerts,uid) VALUES(?,?,?,?,?,?,?,?,?,?,lower(hex(randomblob(16))))`)
-          .run(id, l.side, l.target, l.note, l.mode, l.cooldown, l.enabled ? 1 : 0, l.alerted ? 1 : null, l.last_attempt, l.max_alerts);
+        db.prepare(`INSERT INTO levels(stock_id,side,target,note,mode,cooldown,cooldown_enabled,enabled,alerted_generation,last_attempt,max_alerts,uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,lower(hex(randomblob(16))))`)
+          .run(id, l.side, l.target, l.note, l.mode, l.cooldown, Number(l.cooldown_enabled === true), l.enabled ? 1 : 0, l.alerted ? 1 : null, l.last_attempt, l.max_alerts);
       }
     }
     for (const sch of b.schedules) {
