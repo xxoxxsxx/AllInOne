@@ -1,7 +1,6 @@
 .ts-shell {
   font-family: var(--ui-font);
   color: var(--ui-text);
-  background: var(--ui-bg);
   font-synthesis: none;
   --ink: var(--ui-text);
   --muted: var(--ui-muted);

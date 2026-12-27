@@ -2,7 +2,7 @@
   --paper:var(--ui-bg); --card:var(--ui-surface); --ink:var(--ui-text); --ink-2:var(--ui-muted);
   --line:var(--ui-border); --accent:var(--ui-accent); --accent-ink:var(--ui-accent);
   max-width:1320px;margin:0 auto;padding:0 0 48px;
-  background:var(--paper);color:var(--ink);
+  color:var(--ink);
   font-family:inherit;
 }
 

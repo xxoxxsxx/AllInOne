@@ -1,0 +1,19 @@
+.wall-swatch {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(54px, 13cqi, 90px);
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+  font-size: 24px;
+  font-weight: 400;
+  background: var(--ui-bg) center / cover no-repeat;
+}
+.wall-swatch[data-mode="default"] { background-image: var(--wall-default); background-position: 81% 86%; }
+.wall-swatch[data-mode="custom"] { background-image: var(--wall-photo); }
+.wall-swatch[data-mode="custom"]:not(:empty) { border: 1px dashed var(--ui-muted); color: var(--ui-accent); }
+.wall-actions, .wall-strength { display: flex; align-items: center; gap: 10px; }
+.wallpaper .wall-actions { --control-height: var(--ui-compact-height); --control-padding: 4px 12px; }
+.wall-strength { max-width: 580px; font-size: var(--ui-label-size); }
+.wall-strength input { flex: 1; min-width: 0; height: var(--ui-control-height); cursor: pointer; }
+.wall-strength span { min-width: 4ch; color: var(--ui-muted); text-align: end; font-variant-numeric: tabular-nums; }

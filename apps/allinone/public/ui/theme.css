@@ -32,6 +32,39 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
+/* 固定在视口底层，长页面滚动时不拉伸图片。嵌入工具与外层共用一张背景。 */
+:root { --wall-default: url('/ui/mist.webp'); }
+:root[data-theme="dark"] { --wall-default: url('/ui/dusk.webp'); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --wall-default: url('/ui/dusk.webp'); }
+}
+:root:not([data-embedded]) body { isolation: isolate; }
+:root:not([data-embedded], [data-wallpaper="none"]) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--wall-default) 81% bottom / cover no-repeat;
+  opacity: var(--wall-strength, .48);
+  mask-image: linear-gradient(#0008 0%, #0009 33%, #000 86%);
+}
+@media (max-aspect-ratio: 3/4) {
+  :root[data-wallpaper="default"] body::before {
+    background-size: auto 84%;
+    mask-image: linear-gradient(transparent 16%, #0009 37%, #000 88%);
+  }
+}
+:root[data-wallpaper="custom"] body::before {
+  background-image: var(--wall-photo);
+  background-position: center;
+  mask-image: linear-gradient(#0004, #0008 60%, #000a);
+}
+html.ui-tool[data-embedded], html.ui-tool[data-embedded] body { background: transparent; }
+@media print, (forced-colors: active) {
+  html:root body::before { display: none; }
+}
+
 @keyframes ui-enter {
   from { opacity: .7; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

@@ -131,6 +131,21 @@
 .ui-tool .hint:not(.err) { color: var(--ui-muted); }
 .ui-tool .ui-kit { font: var(--ui-body-size)/1.6 var(--ui-font); }
 .ui-tool[data-embedded] .ui-tool-intro { display: none; }
+.ui-tool :is(.preview-edit-hint, .stage-help, .foot) {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-surface) 84%, transparent);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ui-tool :is(.preview-caption, .stage-toolbar, .preview-heading, .status:not(.error), footer) {
+  color: var(--ui-text);
+  text-shadow: 0 0 4px var(--ui-bg), 0 0 9px var(--ui-bg);
+}
 .ui-tool[data-embedded] .ui-kit > main { margin-block-start: 0; padding-block-start: 20px; }
 .ui-tool[data-embedded] .wrap .tabs { margin-top: 0; }
 .ui-tool[data-embedded] .ui-kit > main { width: 100%; max-width: none; padding-inline: clamp(12px, 2.5vw, 34px); }
