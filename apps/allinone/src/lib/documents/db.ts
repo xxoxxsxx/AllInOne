@@ -31,6 +31,7 @@ export type DocTag = { id: number; name: string };
 
 export type DocumentRecord = {
   id: number;
+  seriesId?: number;
   holderId: number | null;
   holderName: string | null;
   categoryId: number | null;
@@ -55,6 +56,7 @@ export type Holder = { id: number; name: string };
 export type Category = { id: number; name: string };
 
 export type DocumentInput = {
+  previousId?: number;
   holderId?: number | null;
   categoryId?: number | null;
   title: string;
@@ -110,7 +112,6 @@ function migrate(db: Database.Database): void {
   if (version > DOCUMENTS_SCHEMA_VERSION) {
     throw new Error(`documents.db schema 版本过高（${version} > ${DOCUMENTS_SCHEMA_VERSION}），请升级程序。`);
   }
-  if (version === DOCUMENTS_SCHEMA_VERSION) return;
   if (version < 1) {
     db.exec(`
       CREATE TABLE holders (
@@ -174,7 +175,12 @@ function migrate(db: Database.Database): void {
       UPDATE documents SET sort_order = id;
       CREATE INDEX idx_documents_order ON documents(sort_order);`);
   }
-  db.pragma(`user_version = ${DOCUMENTS_SCHEMA_VERSION}`);
+  // 续签关系独立建表，原证件无需回填；删除中间版本仍能保留其余历史。
+  db.exec(`CREATE TABLE IF NOT EXISTS document_versions (
+    document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    series_id INTEGER NOT NULL
+  ); CREATE INDEX IF NOT EXISTS idx_document_series ON document_versions(series_id);`);
+  if (version !== DOCUMENTS_SCHEMA_VERSION) db.pragma(`user_version = ${DOCUMENTS_SCHEMA_VERSION}`);
 }
 
 // —— 校验工具 ——
@@ -260,7 +266,7 @@ function loadFiles(db: Database.Database, docIds: number[]): Map<number, Documen
 
 function rowToDocument(
   r: {
-    id: number; holder_id: number | null; holder_name: string | null; category_id: number | null; category_name: string | null;
+    id: number; series_id: number | null; holder_id: number | null; holder_name: string | null; category_id: number | null; category_name: string | null;
     title: string; number: string; issuer: string; start_date: string; expiry_date: string;
     duration_value: number | null; duration_unit: string | null; note: string; created_at: string; updated_at: string;
   },
@@ -271,6 +277,7 @@ function rowToDocument(
   const { status, daysLeft } = statusOf(r.expiry_date, today, r.start_date);
   return {
     id: r.id,
+    ...(r.series_id !== null ? { seriesId: r.series_id } : {}),
     holderId: r.holder_id,
     holderName: r.holder_name,
     categoryId: r.category_id,
@@ -293,10 +300,11 @@ function rowToDocument(
 }
 
 const DOC_SELECT = `
-  SELECT d.id, d.holder_id, h.name AS holder_name, d.category_id, c.name AS category_name,
+  SELECT d.id, v.series_id, d.holder_id, h.name AS holder_name, d.category_id, c.name AS category_name,
          d.title, d.number, d.issuer, d.start_date, d.expiry_date,
          d.duration_value, d.duration_unit, d.note, d.created_at, d.updated_at
   FROM documents d
+  LEFT JOIN document_versions v ON v.document_id = d.id
   LEFT JOIN holders h ON h.id = d.holder_id
   LEFT JOIN categories c ON c.id = d.category_id`;
 
@@ -405,6 +413,18 @@ export function createDocument(db: Database.Database, input: DocumentInput): num
         at, at,
       );
     const docId = Number(res.lastInsertRowid);
+    const previousId = intOrNull(input.previousId);
+    if (previousId !== null) {
+      if (previousId >= docId || !db.prepare(`SELECT 1 FROM documents WHERE id=?`).get(previousId)) {
+        throw new Error("原证件不存在");
+      }
+      db.prepare(`INSERT OR IGNORE INTO document_versions VALUES (?,?)`).run(previousId, previousId);
+      const series = db.prepare(`SELECT series_id FROM document_versions WHERE document_id=?`).get(previousId) as { series_id: number };
+      if (db.prepare(`SELECT 1 FROM document_versions WHERE series_id=? AND document_id>?`).get(series.series_id, previousId)) {
+        throw new Error("该证件已有续签记录，请从最新版本续签");
+      }
+      db.prepare(`INSERT INTO document_versions VALUES (?,?)`).run(docId, series.series_id);
+    }
     if (input.tags) upsertTags(db, docId, input.tags);
     return docId;
   }).immediate();

@@ -31,6 +31,7 @@ export type BackupManifestFile = {
 };
 
 export type BackupManifestDocument = {
+  series_id?: number;
   id: number;
   holder_id: number | null;
   holder_name: string | null;
@@ -302,6 +303,7 @@ function collectBackupSnapshot(
 function toManifestDocument(doc: DocumentRecord, files: BackupManifestFile[], sortOrder: number | undefined): BackupManifestDocument {
   return {
     id: doc.id,
+    ...(doc.seriesId ? { series_id: doc.seriesId } : {}),
     holder_id: doc.holderId,
     holder_name: doc.holderName,
     category_id: doc.categoryId,

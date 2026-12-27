@@ -38,7 +38,38 @@ import { TagPicker } from "./tag-picker";
 
 type SortMode = "custom" | "expiry" | "created";
 
-type ViewMode = "card" | "list";
+type ViewMode = "card" | "list" | "timeline" | "holder";
+
+function ValidityGroups({ docs, timeline, onSelect }: {
+  docs: DocumentRecord[];
+  timeline: boolean;
+  onSelect: (id: number) => void;
+}) {
+  const groups = new Map<string, DocumentRecord[]>();
+  for (const doc of docs) {
+    const key = timeline ? doc.expiryDate.slice(0, 7) : String(doc.holderId);
+    const group = groups.get(key) ?? [];
+    group.push(doc);
+    groups.set(key, group);
+  }
+  return <div className="docs-validity">
+    {[...groups].map(([key, group]) => (
+      <section key={key}>
+        <h3><span data-sensitive={!timeline || undefined}>{timeline ? key : group[0].holderName ?? "未指定持有人"}</span> · {group.length} 份</h3>
+        <div className="docs-archive-list">
+          {group.map((d) => (
+            <button key={d.id} type="button" className="docs-archive-item" onClick={() => onSelect(d.id)}>
+              <strong>{d.title}</strong>
+              {timeline && <span data-sensitive>{d.holderName ?? "未指定"}</span>}
+              <span>{d.startDate || "未填起始日"} 至 {d.expiryDate || "长期"}</span>
+              <span className={`docs-status docs-status-${d.status}`}>{d.status === "upcoming" ? "尚未生效 · " : ""}{daysText(d)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>;
+}
 
 type FormState = {
   title: string;
@@ -204,6 +235,7 @@ function FormModal(props: {
   doc: DocumentRecord | null;
   /** 续签/复制预填：doc 为空但 initial 有值时按 create 保存。 */
   initial?: FormState | null;
+  previousId?: number;
   heading?: string;
   holders: Holder[];
   categories: Category[];
@@ -214,6 +246,7 @@ function FormModal(props: {
   const { doc, initial, heading, holders, categories, allTags, onClose, onSaved } = props;
   const [form, setForm] = useState<FormState>(() => initial ?? (doc ? formFromDoc(doc) : EMPTY_FORM));
   const [files, setFiles] = useState<File[]>([]);
+  const [showNumber, setShowNumber] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [newHolder, setNewHolder] = useState<string | null>(null);
@@ -313,6 +346,7 @@ function FormModal(props: {
       const res = await saveDocumentAction({
         // 重试时带上首次保存返回的 id，走更新路径，避免重复创建记录。
         id: savedIdRef.current ?? doc?.id,
+        previousId: props.previousId,
         title: form.title,
         holderId,
         categoryId,
@@ -372,7 +406,7 @@ function FormModal(props: {
               <label className="docs-field">
                 <span className="docs-label">持有人</span>
                 {newHolder === null ? (
-                  <select
+                  <select data-sensitive
                     value={form.holderId ?? 0}
                     onChange={(e) => {
                       const v = Number(e.target.value);
@@ -388,7 +422,7 @@ function FormModal(props: {
                   </select>
                 ) : (
                   <span className="docs-inline-new">
-                    <input value={newHolder} onChange={(e) => setNewHolder(e.target.value)} maxLength={40} placeholder="持有人姓名" />
+                    <input data-sensitive value={newHolder} onChange={(e) => setNewHolder(e.target.value)} maxLength={40} placeholder="持有人姓名" />
                     <button type="button" className="docs-mini-btn" onClick={() => setNewHolder(null)}>取消</button>
                   </span>
                 )}
@@ -421,7 +455,10 @@ function FormModal(props: {
             <div className="docs-field-row">
               <label className="docs-field">
                 <span className="docs-label">证件号码</span>
-                <input value={form.number} onChange={(e) => set("number", e.target.value)} maxLength={64} placeholder="页面中默认打码显示" />
+                <span className="docs-inline-new">
+                  <input data-sensitive type={showNumber ? "text" : "password"} autoComplete="off" value={form.number} onChange={(e) => set("number", e.target.value)} maxLength={64} placeholder="默认打码显示" />
+                  <button type="button" className="docs-mini-btn docs-private-control" onClick={() => setShowNumber(!showNumber)}>{showNumber ? "隐藏" : "显示"}</button>
+                </span>
               </label>
               <label className="docs-field">
                 <span className="docs-label">签发机关</span>
@@ -486,7 +523,7 @@ function FormModal(props: {
             </div>
             <label className="docs-field">
               <span className="docs-label">备注</span>
-              <textarea value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={2000} rows={3} placeholder="保管地点、注意事项等" />
+              <textarea data-sensitive value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={2000} rows={3} placeholder="保管地点、注意事项等" />
             </label>
             {!doc ? (
               <label className="docs-field">
@@ -524,11 +561,22 @@ function DetailDrawer(props: {
   onClose: () => void;
   onEdit: () => void;
   onRenew: () => void;
+  versions: DocumentRecord[];
+  onVersion: (id: number) => void;
   onLightbox: (index: number) => void;
 }) {
   const { doc, onClose, onEdit, onRenew, onLightbox } = props;
   const router = useRouter();
   const [reveal, setReveal] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  async function copyNumber() {
+    try {
+      await navigator.clipboard.writeText(doc.number);
+      showToast("证件号码已复制", "success", overlayRef.current ?? undefined);
+    } catch {
+      setError("无法访问剪贴板，请显示号码后手动复制。");
+    }
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -611,14 +659,15 @@ function DetailDrawer(props: {
         </header>
         <div className="docs-drawer-body">
           <div className="docs-facts">
-            <div className="docs-fact"><span>持有人</span><strong>{doc.holderName ?? "未指定"}</strong></div>
+            <div className="docs-fact"><span>持有人</span><strong data-sensitive>{doc.holderName ?? "未指定"}</strong></div>
             <div className="docs-fact"><span>分类</span><strong>{doc.categoryName ?? "未分类"}</strong></div>
             <div className="docs-fact">
               <span>证件号码</span>
               <strong className="docs-number">
-                {doc.number ? (reveal ? doc.number : maskNumber(doc.number)) : "—"}
+                <span data-sensitive>{doc.number ? (reveal ? doc.number : maskNumber(doc.number)) : "—"}</span>
+                {doc.number && <button type="button" className="docs-mini-btn docs-private-control" onClick={copyNumber}>复制</button>}
                 {doc.number ? (
-                  <button type="button" className="docs-mini-btn" onClick={() => setReveal((v) => !v)}>
+                  <button type="button" className="docs-mini-btn docs-private-control" onClick={() => setReveal((v) => !v)}>
                     {reveal ? "隐藏" : "显示"}
                   </button>
                 ) : null}
@@ -645,7 +694,20 @@ function DetailDrawer(props: {
               ))}
             </div>
           ) : null}
-          {doc.note ? <p className="docs-note">{doc.note}</p> : null}
+          {doc.note ? <p data-sensitive className="docs-note">{doc.note}</p> : null}
+          {props.versions.length > 1 && (
+            <section className="docs-validity">
+              <h3>续签历史</h3>
+              <div className="docs-archive-list">
+                {props.versions.map((v, i) => (
+                  <button key={v.id} className="docs-archive-item" type="button" disabled={busy || v.id === doc.id} onClick={() => props.onVersion(v.id)}>
+                    <strong>{i === 0 ? "最新" : "历史"} · {v.title}{v.id === doc.id && "（查看中）"}</strong>
+                    <span>{v.startDate || "未填起始日"} 至 {v.expiryDate || "长期"}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="docs-files">
             <div className="docs-files-head">
@@ -667,7 +729,10 @@ function DetailDrawer(props: {
             {doc.files.length === 0 ? (
               <p className="docs-hint">还没有附件。可以上传扫描件、照片或 PDF。</p>
             ) : (
-              <div className="docs-file-grid">
+              <>
+              <button type="button" className="docs-btn docs-private-control" aria-expanded={showFiles} onClick={() => setShowFiles(!showFiles)}>{showFiles ? "遮罩附件" : "解除遮罩并查看附件"}</button>
+              <p className="docs-privacy-hint">隐私模式下已遮罩附件</p>
+              {showFiles && <div className="docs-file-grid">
                 {doc.files.map((f) =>
                   f.isImage ? (
                     <div key={f.id} className="docs-file-item">
@@ -720,14 +785,15 @@ function DetailDrawer(props: {
                     </div>
                   ),
                 )}
-              </div>
+              </div>}
+              </>
             )}
           </section>
           {error ? <p className="docs-error" role="alert">{error}</p> : null}
         </div>
         <footer className="docs-drawer-foot">
           <button type="button" className="docs-btn docs-btn-danger" onClick={() => void removeDoc()} disabled={busy}>删除证件</button>
-          <button type="button" className="docs-btn" onClick={onRenew} disabled={busy}>续签</button>
+          {(!props.versions.length || props.versions[0].id === doc.id) && <button type="button" className="docs-btn" onClick={onRenew} disabled={busy}>续签</button>}
           <button type="button" className="docs-btn docs-btn-primary" onClick={onEdit} disabled={busy}>编辑</button>
         </footer>
       </aside>
@@ -935,6 +1001,8 @@ export function DocumentsClient(props: {
   /** 首页入口链接可带 ?status= 过滤参数（由 page 层解析后传入）。 */
   initialStatus?: "all" | DocStatus;
   initialId?: number | null;
+  initialCreate?: boolean;
+  today: string;
 }) {
   const { documents, holders, categories, tags, initialStatus = "all" } = props;
   const router = useRouter();
@@ -952,38 +1020,26 @@ export function DocumentsClient(props: {
   const [orderError, setOrderError] = useState("");
   const [dragId, setDragId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(props.initialId ?? null);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(props.initialCreate ?? false);
   // 「续签」预填：基于现有证件复制一份，日期清空重新录入。
   const [renewFrom, setRenewFrom] = useState<FormState | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  // 过期证件归档：主视图默认收起（一条汇总），展开后在主列表末尾单独分组展示。
+  // 仅在卡片和列表无筛选时折叠过期证件。
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const selected = documents.find((d) => d.id === selectedId) ?? null;
 
-  const archivedExpired = useMemo(() => documents.filter((d) => d.status === "expired"), [documents]);
-
-  const summary = useMemo(() => {
-    let upcoming = 0;
-    let expiring = 0;
-    let expired = 0;
-    for (const d of documents) {
-      if (d.status === "upcoming") upcoming += 1;
-      if (d.status === "expiring") expiring += 1;
-      if (d.status === "expired") expired += 1;
-    }
-    return { total: documents.length, upcoming, expiring, expired };
-  }, [documents]);
-
-  const visible = useMemo(() => {
+  const versions = selected?.seriesId ? documents.filter((d) => d.seriesId === selected.seriesId).sort((a, b) => b.id - a.id) : [];
+  const grouped = view === "timeline" || view === "holder";
+  const yearEnd = addDuration(props.today, 1, "year");
+  const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     const byId = new Map(documents.map((d) => [d.id, d]));
     const base = orderOverride
       ? orderOverride.map((id) => byId.get(id)).filter((d): d is DocumentRecord => Boolean(d))
       : documents;
     const arr = base.filter((d) => {
-      if (statusFilter !== "all" && d.status !== statusFilter) return false;
       if (holderFilter !== 0 && d.holderId !== holderFilter) return false;
       if (categoryFilter !== 0 && d.categoryId !== categoryFilter) return false;
       if (tagFilter && !d.tags.some((t) => t.name === tagFilter)) return false;
@@ -993,14 +1049,27 @@ export function DocumentsClient(props: {
         .toLowerCase();
       return hay.includes(q);
     });
-    if (sort === "created") {
+    if (!grouped && sort === "created") {
       arr.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
-    } else if (sort === "expiry") {
+    } else if (grouped || sort === "expiry") {
       arr.sort((a, b) => (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9) || a.title.localeCompare(b.title));
     }
     // custom：保持服务端/本地覆盖顺序。
     return arr;
-  }, [documents, orderOverride, query, holderFilter, categoryFilter, tagFilter, statusFilter, sort]);
+  }, [documents, orderOverride, query, holderFilter, categoryFilter, tagFilter, grouped, sort]);
+  const summary = {
+    total: matches.length,
+    upcoming: matches.filter((d) => d.status === "upcoming").length,
+    expiring: matches.filter((d) => d.status === "expiring").length,
+    expired: matches.filter((d) => d.status === "expired").length,
+  };
+  const filtered = Boolean(query.trim() || holderFilter || categoryFilter || tagFilter || statusFilter !== "all");
+  const canArchive = !grouped && !filtered && summary.expired > 0;
+  const visible = matches.filter((d) => {
+    if (statusFilter !== "all" && d.status !== statusFilter) return false;
+    if (view === "timeline") return d.expiryDate >= props.today && d.expiryDate <= yearEnd;
+    return !canArchive || archiveOpen || d.status !== "expired";
+  });
 
   // 服务端数据更新（含排序确认）后丢弃本地覆盖。
   useEffect(() => {
@@ -1025,7 +1094,7 @@ export function DocumentsClient(props: {
   }, [view, sort]);
 
   // 拖拽/箭头排序仅在「自定义」且无任何筛选时开放，避免保存部分顺序。
-  const canReorder = sort === "custom" && !query.trim() && holderFilter === 0 && categoryFilter === 0 && !tagFilter && statusFilter === "all";
+  const canReorder = sort === "custom" && !grouped && !filtered && (!canArchive || archiveOpen);
   function moveCard(id: number, targetId: number): void {
     if (reorderBusyRef.current) return;
     const current = orderOverride ?? documents.map((d) => d.id);
@@ -1124,7 +1193,10 @@ export function DocumentsClient(props: {
                   type="button"
                   className={`docs-stat docs-stat-danger${statusFilter === "expired" ? " is-active" : ""}`}
                   aria-pressed={statusFilter === "expired"}
-                  onClick={() => setStatusFilter(statusFilter === "expired" ? "all" : "expired")}
+                  onClick={() => {
+                    if (view === "timeline") setView("list");
+                    setStatusFilter(statusFilter === "expired" ? "all" : "expired");
+                  }}
                 >
                   已过期 <strong>{summary.expired}</strong>
                 </button>
@@ -1138,13 +1210,13 @@ export function DocumentsClient(props: {
         <div className="docs-results">
         <div className="docs-filters">
           <input
-            className="docs-search"
+            data-sensitive className="docs-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索名称、号码、标签、备注…"
             aria-label="搜索证件"
           />
-          <select value={holderFilter} onChange={(e) => setHolderFilter(Number(e.target.value))} aria-label="按持有人筛选">
+          <select data-sensitive={holderFilter !== 0 || undefined} value={holderFilter} onChange={(e) => setHolderFilter(Number(e.target.value))} aria-label="按持有人筛选">
             <option value={0}>全部持有人</option>
             {holders.map((h) => (
               <option key={h.id} value={h.id}>{h.name}</option>
@@ -1162,12 +1234,12 @@ export function DocumentsClient(props: {
               <option key={t.id} value={t.name}>{t.name}</option>
             ))}
           </select>
-          <select value={sort} onChange={(e) => { setOrderOverride(null); setSort(e.target.value as SortMode); }} aria-label="排序">
+          {!grouped && <select value={sort} onChange={(e) => { setOrderOverride(null); setSort(e.target.value as SortMode); }} aria-label="排序">
             <option value="custom">自定义排序</option>
             <option value="expiry">按到期时间</option>
             <option value="created">按添加时间</option>
-          </select>
-          {sort === "custom" ? <span className="docs-hint docs-sort-hint">{canReorder ? "拖动卡片，或用箭头调整顺序；修改会自动保存。" : "筛选中无法调整顺序，清除筛选后即可排序。"}</span> : null}
+          </select>}
+          {!grouped && sort === "custom" ? <span className="docs-hint docs-sort-hint">{canReorder ? "拖动卡片，或用箭头调整顺序；修改会自动保存。" : filtered ? "清除筛选后即可排序。" : "展开过期证件后即可排序。"}</span> : null}
           <div className="docs-view-toggle" role="group" aria-label="视图切换">
             <button
               type="button"
@@ -1189,26 +1261,30 @@ export function DocumentsClient(props: {
             >
               ☰
             </button>
+            <button type="button" className={`docs-view-btn docs-view-text${view === "timeline" ? " is-active" : ""}`} aria-pressed={view === "timeline"} onClick={() => { setView("timeline"); if (statusFilter === "expired") setStatusFilter("all"); }}>未来一年</button>
+            <button type="button" className={`docs-view-btn docs-view-text${view === "holder" ? " is-active" : ""}`} aria-pressed={view === "holder"} onClick={() => setView("holder")}>按持有人</button>
           </div>
         </div>
         {orderError ? <p className="docs-error" role="alert">{orderError}</p> : null}
         {reorderBusy ? <p className="docs-hint" role="status">正在保存顺序…</p> : null}
 
-        {visible.length === 0 ? (
+        {canArchive && (
+          <button type="button" className="docs-archive-bar" onClick={() => setArchiveOpen(!archiveOpen)} aria-expanded={archiveOpen}>
+            已过期证件 {summary.expired} 份 · {archiveOpen ? "收起" : "展开"}
+          </button>
+        )}
+        {view === "timeline" && <p className="docs-hint">到期时间轴 · {props.today} 至 {yearEnd} · {visible.length} 份</p>}
+        {visible.length === 0 && canArchive ? null : visible.length === 0 ? (
           <p className="docs-empty">
             {documents.length === 0
               ? "还没有证件。点击「新增证件」录入第一份吧。"
               : "没有符合条件的证件，试试调整筛选条件。"}
           </p>
+        ) : grouped ? (
+          <ValidityGroups docs={visible} timeline={view === "timeline"} onSelect={setSelectedId} />
         ) : view === "list" ? (
-          <>
-          {!archiveOpen && archivedExpired.length > 0 ? (
-            <button type="button" className="docs-archive-bar" onClick={() => setArchiveOpen(true)} aria-expanded={false}>
-              已过期证件 {archivedExpired.length} 份已收起，点击展开
-            </button>
-          ) : null}
           <div className="docs-list" role="list">
-            {(archiveOpen ? visible : visible.filter((d) => d.status !== "expired")).map((d, index) => (
+            {visible.map((d, index) => (
               <div
                 key={d.id}
                 role="listitem"
@@ -1249,7 +1325,7 @@ export function DocumentsClient(props: {
                 <button type="button" className="docs-row-main" onClick={() => { setSelectedId(d.id); setLightboxIndex(null); }}>
                   <span className={`docs-status docs-status-${d.status}`}>{STATUS_LABELS[d.status]}</span>
                   <span className="docs-row-title">{d.title}</span>
-                  <span className="docs-row-meta">{[d.holderName, d.categoryName].filter(Boolean).join(" · ") || "未分类"}</span>
+                  <span data-sensitive className="docs-row-meta">{[d.holderName, d.categoryName].filter(Boolean).join(" · ") || "未分类"}</span>
                   <span className={`docs-row-expiry docs-row-expiry-${d.status}`}>
                     {d.expiryDate ? `${d.expiryDate} · ${daysText(d)}` : "长期有效"}
                   </span>
@@ -1264,17 +1340,9 @@ export function DocumentsClient(props: {
               </div>
             ))}
           </div>
-          </>
         ) : (
-          <>
-          {!archiveOpen && archivedExpired.length > 0 ? (
-            <button type="button" className="docs-archive-bar" onClick={() => setArchiveOpen(true)} aria-expanded={false}>
-              已过期证件 {archivedExpired.length} 份已收起，点击展开
-            </button>
-          ) : null}
           <div className="docs-grid">
-            {(archiveOpen ? visible : visible.filter((d) => d.status !== "expired")).map((d, index) => {
-              const cover = d.files.find((f) => f.isImage);
+            {visible.map((d, index) => {
               return (
                 <div key={d.id} className="docs-card-wrap">
                   {canReorder ? (
@@ -1315,12 +1383,7 @@ export function DocumentsClient(props: {
                   >
                     <span className="docs-card-strip" aria-hidden />
                     <div className="docs-card-cover">
-                      {cover ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={fileUrl(cover.file)} alt="" loading="lazy" />
-                      ) : (
-                        <span className="docs-card-emoji" aria-hidden>{categoryEmoji(d.categoryName)}</span>
-                      )}
+                      <span className="docs-card-emoji" aria-hidden>{categoryEmoji(d.categoryName)}</span>
                     </div>
                     <div className="docs-card-body">
                       <div className="docs-card-top">
@@ -1330,7 +1393,7 @@ export function DocumentsClient(props: {
                         </div>
                         <DaysRing doc={d} />
                       </div>
-                      <p className="docs-card-meta">
+                      <p data-sensitive className="docs-card-meta">
                         {[d.holderName, d.categoryName].filter(Boolean).join(" · ") || "未分类"}
                       </p>
                       <p className={`docs-card-expiry docs-card-expiry-${d.status}`}>
@@ -1349,27 +1412,7 @@ export function DocumentsClient(props: {
               );
             })}
           </div>
-          </>
         )}
-
-        {/* 已过期证件折叠区：展开后完整列出（含附件数量）。 */}
-        {archiveOpen && statusFilter !== "expired" && archivedExpired.length > 0 ? (
-          <section className="docs-archive" aria-label="已过期证件">
-            <div className="docs-archive-head">
-              <h2>已过期（{archivedExpired.length}）</h2>
-              <button type="button" className="docs-mini-btn" onClick={() => setArchiveOpen(false)}>收起</button>
-            </div>
-            <div className="docs-archive-list">
-              {archivedExpired.map((d) => (
-                <button key={d.id} type="button" className="docs-archive-item" onClick={() => { setSelectedId(d.id); setLightboxIndex(null); }}>
-                  <span className="docs-archive-title">{d.title}</span>
-                  <span className="docs-archive-meta">{[d.holderName, d.categoryName].filter(Boolean).join(" · ") || "未分类"}</span>
-                  <span className="docs-archive-expiry">{d.expiryDate ? `${d.expiryDate} · 已过期 ${d.daysLeft === null ? "" : -d.daysLeft} 天` : "长期有效"}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : null}
 
         </div>
       </div>
@@ -1379,6 +1422,7 @@ export function DocumentsClient(props: {
         <FormModal
           doc={renewFrom ? null : selected}
           initial={renewFrom}
+          previousId={renewFrom ? selectedId ?? undefined : undefined}
           heading={renewFrom ? "续签证件" : undefined}
           holders={holders}
           categories={categories}
@@ -1394,6 +1438,9 @@ export function DocumentsClient(props: {
         />
       ) : selected ? (
         <DetailDrawer
+          key={selected.id}
+          versions={versions}
+          onVersion={setSelectedId}
           doc={selected}
           onClose={() => { setSelectedId(null); setLightboxIndex(null); router.refresh(); }}
           onEdit={() => { setLightboxIndex(null); setRenewFrom(null); setFormOpen(true); }}

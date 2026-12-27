@@ -48,6 +48,7 @@ export async function saveDocumentAction(
 ): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   try {
     const input: DocumentInput = {
+      previousId: payload.previousId,
       holderId: payload.holderId ?? null,
       categoryId: payload.categoryId ?? null,
       title: payload.title,

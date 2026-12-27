@@ -23,7 +23,7 @@ const PREVIEW_LIMIT = 10;
 export default async function ReminderSettingsPage() {
   const db = getDocumentsDB();
   const settings = getReminderSettings(db);
-  const dueDocs = selectExpiringDocuments(listDocuments(db, todayStr()));
+  const dueDocs = selectExpiringDocuments(listDocuments(db, todayStr()), settings.days);
   // 渠道摘要读取自全局推送渠道中心（@/lib/channels/center）；渠道表单在独立页面 /channels，
   // 面板保存证件夹自己的渠道选择，同时展示全局可用状态。
   const channels0 = summarizeReminderChannels(db);
@@ -31,7 +31,6 @@ export default async function ReminderSettingsPage() {
 
   // 调度语义（与 reminders-run.ts 一致）：tick 约每 10 分钟一次；北京时间小时等于设定小时才推送；
   // 部分成功/结果不确定也写当日标记（不重发），仅全部渠道明确失败才在当天内下一轮重试。
-  // 尚未生效（startDate 在未来）但到期日已进入 30 天窗口的证件仍是 status=expiring，会被提醒。
   const facts: { title: string; body: string }[] = [
     {
       title: "何时推送",
@@ -43,7 +42,7 @@ export default async function ReminderSettingsPage() {
     },
     {
       title: "推送范围",
-      body: "只把到期日在 30 天内（含今天到期）的证件合并为一条推送；已过期不在其中，尚未生效但到期日已进入窗口的也会提醒。当天没有到期证件则不推送。",
+      body: "按剩余天数匹配提醒计划，尚未生效的证件也会匹配。已过期和长期证件不提醒。当天没有匹配证件则不推送。",
     },
   ];
 
@@ -58,7 +57,7 @@ export default async function ReminderSettingsPage() {
         <div>
           <h1>到期提醒设置</h1>
           <p className="ui-subtitle">
-            每天把 30 天内到期的证件合并成一条推送（Bark / 飞书 / Telegram），每天最多一次。
+            每天把符合计划的证件合并成一条推送（Bark / 飞书 / Telegram），每天最多一次。
             当前状态见下方设置面板（保存后即时更新）。
           </p>
         </div>
@@ -106,17 +105,17 @@ export default async function ReminderSettingsPage() {
         <div className="rpg-card-head">
           <h2>今天会提醒的证件</h2>
           <span className="rpg-count">{dueDocs.length} 份</span>
-          <span className="rpg-card-note">30 天内到期，按紧迫程度排序</span>
+          <span className="rpg-card-note">按已保存计划匹配，按紧迫程度排序</span>
         </div>
         {dueDocs.length === 0 ? (
-          <p className="rpg-empty">当前没有 30 天内到期的证件，到点不会推送。</p>
+          <p className="rpg-empty">今天没有符合计划的证件，到点不会推送。</p>
         ) : (
           <>
             <ul className="rpg-due-list">
               {dueDocs.slice(0, PREVIEW_LIMIT).map((d) => (
                 <li key={d.id} className="rpg-due-item">
                   <span className="rpg-due-title">{d.title}</span>
-                  <span className="rpg-due-meta">
+                  <span data-sensitive className="rpg-due-meta">
                     {d.expiryDate}
                     {d.holderName ? ` · ${d.holderName}` : ""}
                   </span>

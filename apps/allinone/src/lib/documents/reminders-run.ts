@@ -3,7 +3,7 @@
 // 数据流：
 //   1. 读 reminder_settings（documents.db，见 ./reminders）。
 //   2. 按 Asia/Shanghai 墙钟判断是否到点（小时匹配）且今天未推送过（last_sent_date 去重）。
-//   3. 选出到期证件（daysLeft 0–30），组装一条聚合推送。
+//   3. 按提醒计划选出到期证件，组装一条聚合推送。
 //   4. 渠道配置来自全局推送渠道中心（DATA_DIR/channels/channels.db，见 @/lib/channels/center，
 //      经 ./reminders-channels 委托读取），与行情（TickerSentry）设置零运行时依赖。
 //      enabledChannels() 决定本次启用哪些渠道
@@ -178,7 +178,7 @@ export async function runDocumentExpiryCheck(
     return skip(settings, today, hour, "channels_unavailable");
   }
 
-  const dueDocs = selectExpiringDocuments(listDocuments(db, today));
+  const dueDocs = selectExpiringDocuments(listDocuments(db, today), settings.days);
   if (dueDocs.length === 0) return skip(settings, today, hour, "no_due_documents");
 
   const { title, body } = buildReminderMessage(dueDocs);
