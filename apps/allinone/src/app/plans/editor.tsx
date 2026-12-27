@@ -29,7 +29,7 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
 
   function submit(data: FormData | null) {
     if (data && (!range || !isDate(range.end) || range.end < range.start)) return setError("请选择有效的计划周期");
-    if (!data && !window.confirm("删除这个目标及其全部进度？删除后无法恢复。")) return;
+    if (!data && !window.confirm("确认删除这个目标？删除后无法撤销，操作记录和进度流水会保留。")) return;
     if (data && existing && mode !== plan.mode && !window.confirm("切换进度方式会替换原有步骤或数量，确认保存？")) return;
     setError("");
     start(async () => {

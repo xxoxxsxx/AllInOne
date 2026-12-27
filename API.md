@@ -19,6 +19,7 @@ curl -fsS "$BASE/api/health" # 200，正文为 ok
 | 模块 | 能调用什么 | 入口 |
 | --- | --- | --- |
 | 券商入金 | 账户、资金批次、转账、目标、到账和核实、汇总与审计 | [券商入金](#funding) |
+| 计划 | 日、周、月、年和自定义计划，批量操作、步骤、进度流水、复盘和操作记录 | [计划](#plans) |
 | 提醒事项 | 查询、新建、更新、删除提醒；读取已有提醒图片 | [提醒事项](#reminders) |
 | 股票提醒 | 查询、新建、更新股票及档位配置；下载配置备份 | [股票提醒](#stocks) |
 | 旅行攻略 | 搜索地点、读取已有旅行照片；没有行程读写 API | [旅行攻略](#travel) |
@@ -92,6 +93,96 @@ curl -fsS "$FUNDING/accounts" \
   "amount": "2000000",
   "allocations": [{"batchId":"BATCH_ID","amount":"2000000"}]
 }
+```
+
+<a id="plans"></a>
+## 计划
+
+所有路径相对于 **`/api/plans`**。AI 可以先用标题、周期和日期定位目标，再用返回的 `id` 和 `version` 写入。多个目标同名时先核对周期、单位和分类。只通过受信任的网络或带鉴权的代理调用，接口本身不验证身份。
+
+| 方法 | 相对路径 | 用途和成功响应 |
+| --- | --- | --- |
+| GET | 根路径 | 查询计划，返回数组 |
+| GET | `/{id}` | 查询单条计划 |
+| POST | 根路径 | 创建计划，返回 `201` 和已保存的计划 |
+| PATCH | `/{id}` | 部分修改、延期或调整目标，返回已保存的计划 |
+| DELETE | `/{id}` | 请求体传 `version`，返回 `{"id":123,"deleted":true}`，历史记录保留 |
+| POST | `/batch` | 一次提交 1 至 100 项操作，按输入顺序返回结果数组 |
+| POST | `/{id}/progress` | 累加或修正进度，返回更新后的计划 |
+| POST | `/{id}/steps` | 追加、修改、勾选或取消勾选步骤，返回更新后的计划 |
+| GET | `/summary` | 查询筛选范围内的整体进度、完成和逾期数量、分类汇总 |
+| GET | `/progress` 或 `/{id}/progress` | 查询全部或单条计划的进度流水 |
+| GET | `/changes` 或 `/{id}/changes` | 查询全部或单条计划的操作记录，包含变更前后的完整快照 |
+
+### 定位计划和复盘
+
+列表和汇总共用以下筛选条件，按交集生效。不传参数覆盖全部周期。日期一律用北京时间的 `YYYY-MM-DD`。
+
+- `period` 可选 `day`、`week`、`month`、`year`、`custom`。例如 `period=month&date=2030-05-12` 只查 2030 年 5 月的月计划。
+- `date` 匹配覆盖指定日的计划。也可改用 `startDate`、`endDate` 任意一项或两项，匹配与查询区间有重叠的计划，含两端。它们筛选计划周期，不按截止日筛选。
+- `category` 精确匹配分类，`q` 匹配标题子串。中文参数建议使用 `curl -G --data-urlencode`。
+- `status` 可用 `all`、`open`（全部未完成，含逾期）、`done`、`overdue`、`upcoming`（今天起 7 天内截止且未完成）。逾期和即将截止按调用当天判断，未设置截止日期的不计入这两项。
+- 列表和详情返回 `id`、`version`、`title`、`period`、`start`、`end`、`due`、`category`、`note`、`mode`、`steps`、`current`、`target`、`unit`，并附加 `status`（`open`、`overdue` 或 `done`）和 `percent`。写入返回保存时的字段，不含这两个动态字段。
+- 汇总返回 `today`、`total`、`completed`、`open`、`overdue`、`upcoming`、`percent` 和 `categories`。每项分类含 `category`、`total`、`completed`、`percent`。每个目标的进度上限为 100%，再等权平均。筛选日期不会重建当时的历史状态，复盘历史变化请读流水。
+
+### 写入和防重复
+
+1. 所有写请求（含 DELETE）都要发送 `Content-Type: application/json` 和 `Idempotency-Key`。每次独立操作生成一个新键，最长 200 字符，整个批次只用一个键。可用 `X-Plans-Source: assistant` 标注调用来源，最长 64 字符，默认 `api`，网页操作记录为 `web`。来源由调用方声明，不承担鉴权作用。
+2. 网络超时后用**原方法、路径、来源、请求体和同一个键**重试。字段顺序可以变化，数组顺序必须一致。已成功的请求返回首次结果，并附带 `Idempotency-Replayed: true`，不重复计数或记账。使用旧键发送不同请求会返回 `409`。服务端长期保留成功请求的内容和结果，删除计划也会保留这些记录。客户端换键后会被视为新操作，切勿因超时直接换键。
+3. 修改、进度登记、步骤操作和删除必须带目标当前的整数 `version`，成功后使用返回的新版本。版本冲突返回 `409`，应重新查询并核对进度，确认仍需修改后用新键提交。新建不传 `id` 或 `version`。
+4. 单次写入可附带 `memo`（本次流水备注，最多 500 字）、`occurredOn`（业务发生日，默认今天，允许补记）。它们不修改目标的长期备注 `note`，也不改变实际提交时间。批次中逐项填写。
+5. 请求体上限 256 KiB，写请求不接受查询参数。除新建外成功返回 `200`。失败返回 `{"error":"原因"}`。`400` 表示字段、日期、版本格式或幂等键等无效，`403` 表示跨站写入，`404` 表示目标或路由不存在，`409` 表示冲突，`413` 表示请求体过大，`415` 表示媒体类型错误。网页已打开时可以刷新查看。
+
+### 新建、延期与进度
+
+- `title` 必填，去除首尾空白后 1 至 100 字。可选 `category` 最多 24 字、`note` 最多 2000 字。默认创建本月计划，`period` 可改。日、周、月、年使用 `date` 指定周期内任一天，周一开始、周日结束。自定义计划用 `period: "custom"` 和 `start`、`end`，可跨年。
+- `due` 默认周期末日，传 `""` 取消截止日期。PATCH 只传要改的字段和 `version`。调整周期时默认沿用原起始日定位，原截止日为周期末日则跟随新周期，否则保留原值。如果旧截止日落在新周期外，请同时传新 `due` 或清空。
+- `mode: "number"` 要求 `target` 大于 0，可传非负 `current`（默认 0）和 `unit`（最多 12 字）。允许小数和超额完成。进度接口中 `delta` 表示本次增减量，`current` 表示修改后的绝对值，两者只传一项。数值不能变成负数，未变化的进度不产生流水。
+- `mode: "steps"` 是默认模式。`steps` 最多 100 项，每项为 `{"text":"整理照片","done":false}`，文本 1 至 200 字，`done` 默认 `false`。有步骤时按勾选数计算，不能直接写 `current`。没有步骤时可用 `current: 1` 完成、`current: 0` 重新打开。
+- 步骤接口不带 `index` 时追加一项，带 `index` 时修改该项的 `text` 或 `done`。下标从 0 开始，请先读取当前版本。PATCH 传 `steps` 会整组替换，传 `[]` 清空并默认重置为未完成。切换 `mode` 会重置原进度，请明确提供新模式所需字段。
+- 批量接口传 `{"items":[...]}`。每项 `action` 默认为 `create`，也可选 `update`、`progress`、`steps`、`delete`。除新建外，每项都要传 `id`、`version`，其余字段与对应的单条请求相同。同一目标多次操作要按顺序递增版本。任何一项失败整批回滚，错误中标明从 0 开始的 `items[i]`，不会留下半批计划、流水或成功回执。
+
+### 进度流水与操作记录
+
+两类记录均按 `sequence` 升序返回数组。用 `after=0&limit=50` 开始读取，下一页传上一页最后一条的 `sequence` 作为 `after`，空数组表示读完。`limit` 默认 50，最多 100。全局路径可按 `planId` 筛选。`startDate`、`endDate` 按 `occurredOn` 筛选，含两端。补记仍按提交顺序返回。
+
+每条记录带 `sequence`、`planId`、`action`、`source`、`recordedAt`（UTC）、`occurredOn`、`memo`。操作记录有 `before` 和 `after`，新建的前值和删除的后值为 `null`。`action` 按实际变化归为 `create`、`update`、`progress`、`steps` 或 `delete`。
+
+进度流水包括非零初始进度，以及数量、目标值、清单、单位或模式的变化。返回 `title`、`previous`、`current`、`delta`、`target`、`unit`、`mode`、`version`、`previousSteps` 和 `steps`。换单位或模式时 `delta` 为 `null`，不要跨单位求和。目标删除后仍可按原 ID 查历史。历史从此版本启用后开始记录，不补造过去的流水。
+
+### 调用示例
+
+```sh
+PLANS="$BASE/api/plans"
+curl -fsSG "$PLANS" --data-urlencode 'q=跑步' --data 'period=month&date=2030-05-12'
+curl -fsS "$PLANS/summary?period=month&date=2030-05-12"
+
+# 以下仅在测试实例演示。重试时复用已生成的键和原请求体。
+CREATE_KEY=$(uuidgen)
+curl -fsS "$PLANS" -H 'Content-Type: application/json' -H 'X-Plans-Source: assistant' \
+  -H "Idempotency-Key: $CREATE_KEY" \
+  -d '{"title":"跑步","period":"month","date":"2030-05-01","category":"健康","mode":"number","target":100,"unit":"公里"}'
+
+# 把 123 和 1 换成刚返回的 id 和 version。补记一次 5 公里跑步。
+RUN_KEY=$(uuidgen)
+curl -fsS "$PLANS/123/progress" -H 'Content-Type: application/json' -H 'X-Plans-Source: assistant' \
+  -H "Idempotency-Key: $RUN_KEY" \
+  -d '{"version":1,"delta":5,"occurredOn":"2030-05-12","memo":"晚跑"}'
+curl -fsS "$PLANS/123/progress?startDate=2030-05-01&endDate=2030-05-31"
+curl -fsS "$PLANS/changes?planId=123&after=0"
+
+# 把 123 和 2 换成实际 ID 和最新版本。一次提交新建、调整目标值两项操作。
+BATCH_KEY=$(uuidgen)
+curl -fsS "$PLANS/batch" -H 'Content-Type: application/json' -H 'X-Plans-Source: assistant' \
+  -H "Idempotency-Key: $BATCH_KEY" -d '{"items":[
+    {"title":"整理相册","period":"week","date":"2030-05-13","steps":[{"text":"选片"},{"text":"导出"}]},
+    {"action":"update","id":123,"version":2,"target":120}
+  ]}'
+
+# 用上一批返回的相册计划 ID 和版本勾选第一步。
+STEP_KEY=$(uuidgen)
+curl -fsS "$PLANS/124/steps" -H 'Content-Type: application/json' -H 'X-Plans-Source: assistant' \
+  -H "Idempotency-Key: $STEP_KEY" -d '{"version":1,"index":0,"done":true}'
 ```
 
 <a id="reminders"></a>

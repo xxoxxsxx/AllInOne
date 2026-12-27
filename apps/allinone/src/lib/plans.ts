@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./data-dir";
+import { businessDate } from "./funding/dates";
 import { isDate, isPeriod, periodRange, type Range } from "./plan-period";
 
 export type Plan = Range & {
@@ -31,6 +32,16 @@ export function plansDB() {
     title TEXT NOT NULL, category TEXT NOT NULL, due TEXT NOT NULL,
     note TEXT NOT NULL, mode TEXT NOT NULL, steps TEXT NOT NULL,
     current REAL NOT NULL, target REAL NOT NULL, unit TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS plan_changes (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT, plan_id INTEGER NOT NULL,
+    action TEXT NOT NULL, source TEXT NOT NULL, recorded_at TEXT NOT NULL,
+    occurred_on TEXT NOT NULL, memo TEXT NOT NULL, progress INTEGER NOT NULL,
+    before_json TEXT, after_json TEXT
+  );
+  CREATE INDEX IF NOT EXISTS plan_history ON plan_changes(plan_id, sequence);
+  CREATE TABLE IF NOT EXISTS plan_requests (
+    key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL
   )`);
   // 旧版只有 year。保留原字段和记录，补齐年度起止日期。
   connection.transaction(() => {
@@ -46,16 +57,30 @@ export function plansDB() {
   return db;
 }
 
-export function listPlans(range: Range | null, today: string) {
-  const rows = plansDB().prepare(`SELECT id,version,period,start_date AS start,end_date AS "end",title,category,due,note,mode,steps,current,target,unit
-    FROM plans WHERE (@period IS NULL OR (period = @period AND (period = 'custom' OR start_date = @start)))
-    ORDER BY CASE WHEN end_date < @today THEN 2 WHEN start_date > @today THEN 1 ELSE 0 END,
-      CASE WHEN end_date < @today THEN end_date END DESC, coalesce(nullif(due, ''), end_date), id DESC`)
-    .all({ period: range?.period ?? null, start: range?.start ?? null, today }) as (Omit<Plan, "steps"> & { steps: string })[];
-  return rows.map((row): Plan => ({ ...row, steps: JSON.parse(row.steps) }));
+const selectPlan = `SELECT id,version,period,start_date AS start,end_date AS "end",title,category,due,note,mode,steps,current,target,unit FROM plans`;
+type PlanRow = Omit<Plan, "steps"> & { steps: string };
+function parsePlan(row: PlanRow): Plan {
+  return { ...row, steps: JSON.parse(row.steps) };
 }
 
-export class PlanError extends Error {}
+export function getPlan(id: number) {
+  const row = plansDB().prepare(`${selectPlan} WHERE id = ?`).get(id) as PlanRow | undefined;
+  if (!row) throw new PlanError("计划不存在", 404);
+  return parsePlan(row);
+}
+
+export function listPlans(range: Range | null, today: string) {
+  const rows = plansDB().prepare(`${selectPlan} WHERE (@period IS NULL OR (period = @period AND (period = 'custom' OR start_date = @start)))
+    ORDER BY CASE WHEN end_date < @today THEN 2 WHEN start_date > @today THEN 1 ELSE 0 END,
+      CASE WHEN end_date < @today THEN end_date END DESC, coalesce(nullif(due, ''), end_date), id DESC`)
+    .all({ period: range?.period ?? null, start: range?.start ?? null, today }) as PlanRow[];
+  return rows.map(parsePlan);
+}
+
+export class PlanError extends Error {
+  status: number;
+  constructor(message: string, status = 400) { super(message); this.status = status; }
+}
 
 function text(value: string, limit: number, field: string) {
   if (typeof value !== "string" || value.trim().length > limit) throw new PlanError(`${field}最多填写 ${limit} 个字`);
@@ -63,10 +88,10 @@ function text(value: string, limit: number, field: string) {
 }
 
 function checkVersion(changes: number) {
-  if (!changes) throw new PlanError("这条计划已被修改或删除，请刷新页面后重试");
+  if (!changes) throw new PlanError("计划版本已变化，请重新读取后再提交", 409);
 }
 
-export function savePlan(plan: Plan) {
+function writePlan(plan: Plan) {
   const { period, start, end, mode, due, id, version } = plan;
   if (!isPeriod(period) || !isDate(start) || !isDate(end) || end < start) throw new PlanError("请选择有效的计划周期");
   const range = periodRange(period, start, end);
@@ -95,17 +120,58 @@ export function savePlan(plan: Plan) {
     mode, steps: JSON.stringify(steps), current, target, unit: mode === "number" ? text(plan.unit, 12, "单位") : "",
   };
   if (id === 0) {
-    plansDB().prepare(`INSERT INTO plans (year,period,start_date,end_date,title,category,due,note,mode,steps,current,target,unit)
+    const result = plansDB().prepare(`INSERT INTO plans (year,period,start_date,end_date,title,category,due,note,mode,steps,current,target,unit)
       VALUES (@year,@period,@start,@end,@title,@category,@due,@note,@mode,@steps,@current,@target,@unit)`).run(values);
+    return Number(result.lastInsertRowid);
   } else {
     const result = plansDB().prepare(`UPDATE plans SET year=@year, period=@period, start_date=@start, end_date=@end,
       title=@title, category=@category, due=@due, note=@note,
       mode=@mode, steps=@steps, current=@current, target=@target, unit=@unit, version=version+1
       WHERE id=@id AND version=@version`).run({ ...values, id, version });
     checkVersion(result.changes);
+    return id;
   }
 }
 
-export function deletePlan(id: number, version: number) {
-  checkVersion(plansDB().prepare("DELETE FROM plans WHERE id=? AND version=?").run(id, version).changes);
+// 进度累计和流水差值按输入的小数位取整，避免 100.1 - 100 显示为 0.09999999999999432。
+export function addQuantity(a: number, b: number) {
+  function places(n: number) {
+    const [num, exponent] = String(n).split("e");
+    return (num.split(".")[1]?.length ?? 0) - Number(exponent ?? 0);
+  }
+  const digits = Math.max(0, places(a), places(b));
+  return digits > 100 ? a + b : Number((a + b).toFixed(digits));
+}
+
+export type ChangeInfo = { source: string; memo?: string; occurredOn?: string };
+
+// 进度流水是操作记录的子集。保留原始快照，删除目标或修改单位后仍可复盘。
+function record(before: Plan | null, after: Plan | null, info: ChangeInfo) {
+  const at = new Date().toISOString();
+  const stepChanged = after && JSON.stringify(before?.steps ?? []) !== JSON.stringify(after.steps);
+  const progress = after && (before ? stepChanged || before.current !== after.current || before.target !== after.target ||
+    before.unit !== after.unit || before.mode !== after.mode : after.current > 0);
+  const action = !after ? "delete" : !before ? "create" : stepChanged ? "steps" : progress ? "progress" : "update";
+  plansDB().prepare(`INSERT INTO plan_changes
+    (plan_id,action,source,recorded_at,occurred_on,memo,progress,before_json,after_json)
+    VALUES (?,?,?,?,?,?,?,?,?)`).run((after ?? before)!.id, action, info.source, at,
+      info.occurredOn ?? businessDate(at), info.memo ?? "", Number(Boolean(progress)),
+      before && JSON.stringify(before), after && JSON.stringify(after));
+}
+
+export function savePlan(plan: Plan, info: ChangeInfo = { source: "web" }) {
+  return plansDB().transaction(() => {
+    const before = plan.id === 0 ? null : getPlan(plan.id);
+    const saved = getPlan(writePlan(plan));
+    record(before, saved, info);
+    return saved;
+  }).immediate();
+}
+
+export function deletePlan(id: number, version: number, info: ChangeInfo = { source: "web" }) {
+  plansDB().transaction(() => {
+    const before = getPlan(id);
+    checkVersion(plansDB().prepare("DELETE FROM plans WHERE id=? AND version=?").run(id, version).changes);
+    record(before, null, info);
+  }).immediate();
 }

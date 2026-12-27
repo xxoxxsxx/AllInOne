@@ -7,8 +7,8 @@ import { showToast } from "@/components/action-toast";
 import type { Plan } from "@/lib/plans";
 import { savePlanAction } from "./actions";
 import { PlanEditor } from "./editor";
-import { Overview, PeriodNav, percent } from "./overview";
-import { periodLabel, periodRange, periods, planHref, shiftDay, type Range } from "@/lib/plan-period";
+import { Overview, PeriodNav } from "./overview";
+import { matchesStatus, percent, periodLabel, periodRange, periods, planHref, planStatus, shiftDay, type Range } from "@/lib/plan-period";
 
 const filters = { all: "全部", open: "未完成", upcoming: "7 天内截止", overdue: "已逾期", done: "已完成" };
 type View = keyof typeof filters;
@@ -19,15 +19,9 @@ function blank(range: Range | null, today: string): Plan {
     mode: "steps", steps: [], current: 0, target: 1, unit: "" };
 }
 
-function status(plan: Plan, today: string) {
-  if (plan.current >= plan.target) return "done";
-  if (plan.due && plan.due < today) return "overdue";
-  return "open";
-}
-
 function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () => void }) {
   const [pending, start] = useTransition();
-  const state = status(plan, today);
+  const state = planStatus(plan, today);
   const value = percent(plan.current / plan.target);
   const numeric = plan.mode === "number";
   const unit = numeric ? plan.unit : "项";
@@ -89,13 +83,7 @@ export function Plans({ range, today, now, plans, view }: {
     url.searchParams.delete("create");
     window.history.replaceState(null, "", url);
   }, [params, range, today]);
-  const until = shiftDay(today, 7);
-  const shown = plans.filter(plan => {
-    if (view === "all") return true;
-    if (view === "open") return plan.current < plan.target;
-    if (view === "upcoming") return plan.current < plan.target && plan.due >= today && plan.due < until;
-    return status(plan, today) === view;
-  });
+  const shown = plans.filter(plan => matchesStatus(plan, view, today));
   const href = planHref(range?.period ?? "all", range?.start ?? today);
   const draft = blank(range, today);
   const pages = { day: 20, week: 100, month: 400, year: 4800, custom: 50 }[draft.period];

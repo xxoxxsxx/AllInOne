@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { dayMs, isDate, periodLabel, periods, planHref, shiftDay, type Range } from "@/lib/plan-period";
+import { dayMs, isDate, percent, periodLabel, periods, planHref, planTotals, shiftDay, type Range } from "@/lib/plan-period";
 import type { Plan } from "@/lib/plans";
 
 export function PeriodNav({ range, today }: { range: Range | null; today: string }) {
@@ -34,10 +34,6 @@ export function PeriodNav({ range, today }: { range: Range | null; today: string
   </div>;
 }
 
-export function percent(ratio: number) {
-  return ratio >= 1 ? 100 : Math.min(99, Math.round(100 * ratio));
-}
-
 function Progress({ label, value, caption }: { label: string; value: number; caption: string }) {
   return <div className="plan-stat">
     <div className="plan-line"><strong>{label}</strong><b>{value}%</b></div>
@@ -67,11 +63,10 @@ export function Overview({ range, now, plans }: { range: Range | null; now: numb
   const timeline = range?.period === "custom"
     ? plans.length && plans.every(p => p.start === plans[0].start && p.end === plans[0].end) ? plans[0] : null
     : range;
-  const completed = plans.filter(p => p.current >= p.target).length;
-  const total = plans.reduce((sum, p) => sum + Math.min(p.current / p.target, 1), 0);
+  const totals = planTotals(plans);
   return <section className="ui-panel plan-overview" aria-label="进度概览">
-    <Progress label={range ? "目标总进度" : "所有周期的目标总进度"} value={plans.length ? percent(total / plans.length) : 0}
-      caption={`已完成 ${completed} / ${plans.length} 个目标 · 各目标等权平均`} />
+    <Progress label={range ? "目标总进度" : "所有周期的目标总进度"} value={totals.percent}
+      caption={`已完成 ${totals.completed} / ${totals.total} 个目标 · 各目标等权平均`} />
     {timeline && <TimeProgress range={timeline} now={now} />}
   </section>;
 }

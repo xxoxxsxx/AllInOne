@@ -3,6 +3,30 @@ export type Period = keyof typeof periods;
 export type Range = { period: Period; start: string; end: string };
 export const dayMs = 86_400_000;
 
+export function percent(ratio: number) {
+  return ratio >= 1 ? 100 : Math.min(99, Math.round(100 * ratio));
+}
+
+type Goal = { current: number; target: number; due: string };
+export function planStatus(plan: Goal, today: string) {
+  if (plan.current >= plan.target) return "done";
+  if (plan.due && plan.due < today) return "overdue";
+  return "open";
+}
+
+export function matchesStatus(plan: Goal, view: string, today: string) {
+  if (view === "all") return true;
+  if (view === "open") return plan.current < plan.target;
+  if (view === "upcoming") return plan.current < plan.target && plan.due >= today && plan.due < shiftDay(today, 7);
+  return planStatus(plan, today) === view;
+}
+
+export function planTotals(plans: Goal[]) {
+  const completed = plans.filter(p => p.current >= p.target).length;
+  const total = plans.reduce((sum, p) => sum + Math.min(p.current / p.target, 1), 0);
+  return { total: plans.length, completed, percent: plans.length ? percent(total / plans.length) : 0 };
+}
+
 export function isPeriod(value: unknown): value is Period {
   return typeof value === "string" && Object.hasOwn(periods, value);
 }
