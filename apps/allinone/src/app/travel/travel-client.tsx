@@ -23,7 +23,9 @@ import { PhotoLightbox, type LightboxPhoto } from "./photo-lightbox";
 import { PlaceSearch } from "./place-search";
 import { BatchPlacesButton } from "./batch-places";
 import { TravelExportButton } from "./export-trip";
+import { TripPlan } from "./trip-plan";
 import {
+  copyTripAction,
   setRouteColorAction,
   addTransportAction,
   deleteTransportAction,
@@ -106,7 +108,7 @@ function formatCost(n: number): string {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
-export function TravelClient({ trip: initialTrip, searchConfigured }: { trip: Trip; searchConfigured: boolean }) {
+export function TravelClient({ trip: initialTrip, searchConfigured, created }: { trip: Trip; searchConfigured: boolean; created?: boolean }) {
   const [trip, setTrip] = useState<Trip>(initialTrip);
   useEffect(() => setTrip(initialTrip), [initialTrip]);
 
@@ -542,7 +544,7 @@ export function TravelClient({ trip: initialTrip, searchConfigured }: { trip: Tr
   const [mapExpanded, setMapExpanded] = useState(false);
 
   return (
-    <main className="travel-page travel-detail">
+    <main className="travel-page travel-detail" data-sensitive>
       <div className="travel-container travel-detail-grid">
         <section id="trip-map" className={"travel-map-pane" + (mapExpanded ? " is-expanded" : "")} aria-label="行程地图">
           <div className="travel-map-head">
@@ -621,7 +623,7 @@ export function TravelClient({ trip: initialTrip, searchConfigured }: { trip: Tr
                   <h1 className="trip-head-title">{trip.title}</h1>
                   <p className="trip-head-meta">
                     {trip.days.length} 天 · {allPlaces.length} 个地点
-                    {totalCost ? ` · 花费合计 ¥${totalCost}` : ""}
+                    {totalCost ? ` · 地点参考费用 ¥${totalCost}` : ""}
                     {trip.startDate ? ` · ${trip.startDate} 出发` : ""}
                   </p>
                   {trip.description ? <p className="trip-head-desc">{trip.description}</p> : null}
@@ -633,6 +635,12 @@ export function TravelClient({ trip: initialTrip, searchConfigured }: { trip: Tr
                     </button>
                   ) : null}
                   <TravelExportButton trip={trip} />
+                  <form action={copyTripAction} onSubmit={e => {
+                    if (!window.confirm("用已保存的路线、备注、链接、预算和行李清单创建副本？出发日期、照片、预订、打包状态和实付记录将留空。")) e.preventDefault();
+                  }}>
+                    <input type="hidden" name="id" value={trip.id} />
+                    <button className="btn btn-ghost btn-sm" type="submit">复制为模板</button>
+                  </form>
                   <button className="btn btn-ghost btn-sm" onClick={() => setEditingHeader(true)}>编辑信息</button>
                   <form
                     className="trip-delete"
@@ -651,6 +659,8 @@ export function TravelClient({ trip: initialTrip, searchConfigured }: { trip: Tr
             )}
           </header>
 
+          {created && <p className="travel-note">行程已创建。如需出境，请核对护照有效期、签证及入境要求。 <Link href="/documents">检查证件 →</Link></p>}
+          <TripPlan trip={trip} />
           {msg ? <p className="travel-note">{msg}</p> : null}
 
           {trip.days.map((day, di) => (

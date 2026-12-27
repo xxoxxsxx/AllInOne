@@ -1,5 +1,5 @@
 // 照片文件服务：GET /api/travel/photos/<file>
-// 文件名白名单校验（随机 token + 扩展名），命中后长缓存（文件不可变，删除即 404）。
+// 私人行程照片不写入 HTTP 缓存，离线保存由用户显式下载。
 
 import { contentTypeOf, readPhotoFile } from "@/lib/travel/photos";
 
@@ -12,7 +12,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
   return new Response(new Uint8Array(data), {
     headers: {
       "Content-Type": contentTypeOf(file),
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });

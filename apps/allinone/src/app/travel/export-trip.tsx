@@ -12,6 +12,8 @@ type PreviewImage = ExportedImage & { url: string };
 export function TravelExportButton({ trip }: { trip: Trip }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [download, setDownload] = useState("");
   const [progress, setProgress] = useState("");
   const [images, setImages] = useState<PreviewImage[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -47,12 +49,22 @@ export function TravelExportButton({ trip }: { trip: Trip }) {
     if (lock.current) abortRef.current?.abort();
     setOpen(false); setImages([]); clearUrls();
   };
-  const generate = async () => {
+  const generate = async (full: boolean) => {
     if (lock.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
-    lock.current = true; setBusy(true); setError(""); setWarnings([]); setImages([]); clearUrls(); setOpen(true); setProgress("准备生成长图…");
+    lock.current = true; setBusy(true); setError(""); setWarnings([]); setImages([]); clearUrls(); setOpen(true);
+    setOffline(full); setDownload(""); setProgress(full ? "正在打包行程与全部照片…" : "准备生成长图…");
     try {
+      if (full) {
+        const { offlineTrip } = await import("@/lib/travel/offline");
+        const file = await offlineTrip(trip, controller.signal);
+        if (!alive.current || controller.signal.aborted) return;
+        const url = URL.createObjectURL(file);
+        urls.current.push(url);
+        setDownload(url);
+        return;
+      }
       const { renderTripImages } = await import("@/lib/travel/export-image");
       const result = await renderTripImages(trip, (done, total) => {
         if (alive.current) setProgress(`已生成 ${done} / ${total} 张`);
@@ -65,7 +77,7 @@ export function TravelExportButton({ trip }: { trip: Trip }) {
       try { setCanShare(!!navigator.canShare?.({ files })); } catch { setCanShare(false); }
     } catch (e) {
       if (!alive.current || controller.signal.aborted || e instanceof ExportAbortedError) return;
-      setError(e instanceof Error ? e.message : "长图生成失败，请重试");
+      setError(e instanceof Error ? e.message : "导出失败，请重试");
     } finally {
       lock.current = false;
       if (alive.current) setBusy(false);
@@ -85,9 +97,10 @@ export function TravelExportButton({ trip }: { trip: Trip }) {
     }
   };
   return <>
-    <button ref={trigger} type="button" className="btn btn-ghost btn-sm" onClick={generate}>导出长图</button>
+    <button ref={trigger} type="button" className="btn btn-ghost btn-sm" onClick={() => generate(false)}>导出长图</button>
+    <button type="button" className="btn btn-ghost btn-sm" onClick={() => generate(true)}>手机离线版</button>
     {open && <div className="travel-export-overlay" onClick={close}>
-      <div ref={panel} className="travel-export-panel" role="dialog" aria-modal="true" aria-label="导出旅行攻略长图" tabIndex={-1} onClick={e => e.stopPropagation()} onKeyDown={e => {
+      <div ref={panel} className="travel-export-panel" role="dialog" aria-modal="true" aria-label="导出旅行攻略" tabIndex={-1} onClick={e => e.stopPropagation()} onKeyDown={e => {
         if (e.key === "Escape") close();
         if (e.key === "Tab") {
           const controls = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]');
@@ -97,11 +110,13 @@ export function TravelExportButton({ trip }: { trip: Trip }) {
           else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         }
       }}>
-        <header className="travel-export-head"><h2>旅行攻略长图</h2><button type="button" onClick={close}>{busy ? "取消" : "关闭"}</button></header>
-        <p>生成 PNG，适合微信发送与离线保存；不会创建公开链接。每张最多 12000px，过长自动分图。</p>
+        <header className="travel-export-head"><h2>{offline ? "手机离线版" : "旅行攻略长图"}</h2><button type="button" onClick={close}>{busy ? "取消" : "关闭"}</button></header>
+        {offline ? <p>包含已保存的路线、全部照片、预订、行李和支出。下载后在手机文件管理器中用浏览器打开，无需联网。文件未加密，请妥善保管。更新行程后需重新下载。</p>
+          : <p>生成 PNG，适合微信发送与离线保存；不会创建公开链接。每张最多 12000px，过长自动分图。</p>}
+        {download && <a className="btn btn-primary" href={download} download={`旅行攻略-${trip.id}-离线版.html`}>下载完整离线版 HTML</a>}
         {busy && <p role="status">{progress}，可随时取消。</p>}
         {error && <p className="travel-export-error" role="alert">{error}</p>}
-        {!busy && error && images.length === 0 && <button type="button" onClick={generate}>重新生成</button>}
+        {!busy && error && images.length === 0 && <button type="button" onClick={() => generate(offline)}>重新生成</button>}
         {warnings.length > 0 && <p className="travel-export-error" role="status">有 {warnings.length} 张照片加载失败，长图对应位置已注明。可关闭后重新导出。</p>}
         {canShare && images.length > 0 && <button type="button" disabled={sharing} onClick={share}>{sharing ? "分享中…" : "系统分享图片"}</button>}
         {images.map((image, i) => <section className="travel-export-page" key={image.url}>

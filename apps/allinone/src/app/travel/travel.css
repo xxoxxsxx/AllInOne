@@ -451,6 +451,31 @@ textarea.input {
   gap: 12px;
   padding: 4px 2px 12px;
 }
+.trip-plan {
+  padding: 0 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.trip-plan summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.trip-plan details + details { border-top: 1px solid var(--border); }
+.trip-plan section, .trip-plan form { padding-bottom: 14px; }
+.trip-plan p { color: var(--text-2); margin: 6px 0; }
+.trip-plan a, .trip-plan output, .travel-note a { color: var(--accent); }
+.trip-plan fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.trip-plan fieldset > button { justify-self: start; }
+.trip-plan strong { display: block; margin: 8px 0; }
+.trip-plan .input { display: block; width: 100%; min-width: 0; }
+.trip-plan textarea.input { height: auto; resize: vertical; }
+.trip-plan-row { display: flex; align-items: center; gap: 8px; }
+.trip-plan-row button { flex-shrink: 0; }
 .trip-head-title {
   font-size: 28px;
   font-weight: 650;

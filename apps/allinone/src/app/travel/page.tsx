@@ -39,12 +39,12 @@ export default async function TravelHomePage({ searchParams }: PageProps) {
         {error ? <p className="travel-note travel-note-error">{error}</p> : null}
         {flash ? <p className="travel-note travel-note-ok">{flash}</p> : null}
 
-        <NewTripForm />
+        <NewTripForm key={first(params, "create")} focus={first(params, "create") === "trip"} />
 
         {trips.length === 0 ? (
           <p className="travel-empty">还没有行程。用上面的表单创建第一个行程吧。</p>
         ) : (
-          <div className="trip-grid">
+          <div className="trip-grid" data-sensitive>
             {trips.map((t) => (
               <div key={t.id} className="trip-card">
                 <Link href={`/travel/${t.id}`} className="trip-card-link">
