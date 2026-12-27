@@ -185,6 +185,49 @@
 #fund-review summary .fund-count { margin-inline-start: auto; }
 #fund-review h3 { margin-top: 12px; }
 
+.fund-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: end;
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.fund-filters label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
+.fund-filters :is(input, select) { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--border); }
+.fund-account-filter { grid-column: 1 / -1; justify-self: start; max-width: 100%; white-space: normal; }
+.fund-filters + p { margin-bottom: 8px; font-size: 13px; }
+.fund-fields label.fund-duplicate { flex-direction: row; align-items: center; color: var(--warn); }
+.fund-fields .fund-duplicate input { width: 18px; height: 18px; flex: none; }
+.fund-flow { display: grid; align-items: start; gap: 0 14px; }
+.fund-flow .fund-card { min-width: 0; }
+.fund-edge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  text-align: center;
+}
+.funding .fund-edge button {
+  --control-padding: 6px 4px;
+  --ui-label-size: 13px;
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.funding .fund-edge button:nth-child(2) {
+  --control-bg: var(--surface-2);
+  --control-fg: var(--accent);
+  border-radius: 0;
+  clip-path: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%, 8% 50%);
+  padding-inline: 10%;
+}
+.funding .fund-edge button[aria-pressed="true"] { --control-bg: var(--accent); --control-fg: var(--surface); }
+.fund-report { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.fund-report .fund-head { margin-top: 8px; font-size: 14px; }
+.fund-report .fund-reference { display: inline-block; margin-bottom: 6px; }
+.fund-report .fund-muted, .fund-report small { font-size: 13px; }
 .fund-table { overflow: auto; }
 .fund-table tr[data-focused] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
@@ -311,11 +354,31 @@
 }
 @keyframes fund-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 
+@container workspace (min-width: 850px) {
+  .fund-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fund-flow > .fund-card:first-child { max-height: 75dvh; overflow: auto; }
+}
+
 @container workspace (min-width: 750px) {
   .funding-workspace { grid-template-columns: minmax(0, 1fr) minmax(250px, 29%); }
 }
 
 @container workspace (max-width: 600px) {
+  .fund-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fund-filters > button { grid-column: 1 / -1; }
+  .funding .fund-edge button { --ui-label-size: 12px; }
+  .fund-flow > .fund-card:first-child { max-height: 45dvh; overflow: auto; }
+  .funding .fund-filters ~ .fund-table :is(table, tbody) { display: block; white-space: normal; }
+  .funding .fund-filters ~ .fund-table thead { position: absolute; clip-path: inset(50%); }
+  .funding .fund-filters ~ .fund-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--border);
+    padding: 8px 0;
+  }
+  .funding .fund-filters ~ .fund-table td { border: 0; padding: 4px; }
+  .funding .fund-filters ~ .fund-table td:nth-child(4) { grid-area: 1 / 2; }
+  .funding .fund-filters ~ .fund-table td:is(:nth-child(2), :nth-child(3), :last-child) { grid-column: 1 / -1; }
   .fund-snapshot { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); }
   .fund-metric { padding: 11px 13px; }
   .fund-metric h2 { font-size: 14px; }

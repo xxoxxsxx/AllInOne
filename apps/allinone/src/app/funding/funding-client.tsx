@@ -5,6 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { businessDate as dateValue, businessDateTime } from "@/lib/funding/dates";
 import { indexTransfers } from "@/lib/funding/transfer-index";
 import ChangeHistory from "./change-history";
+import { FlowMap, SummaryReport } from "./analysis";
+import { filterKeys, matches, readFilters, TransferFilters } from "./filters";
+import { category, display, routes, statusText, transferNumber } from "./ledger";
 import { showToast } from "@/components/action-toast";
 import { ToolIcon } from "@/components/tool-icon";
 import type {
@@ -20,6 +23,8 @@ const tabs = [
   ["overview", "入金与汇款"],
   ["transfers", "全部流水"],
   ["funds", "银行资金"],
+  ["flow", "资金流向"],
+  ["summary", "统计汇总"],
   ["settings", "目标与账户"],
   ["changes", "修改记录"],
 ] as const;
@@ -32,10 +37,6 @@ function requestKey() {
   ).join("");
 }
 const today = () => dateValue();
-function display(value: string = "0") {
-  const n = BigInt(value);
-  return `${(n / 100n).toLocaleString("zh-CN")}.${(n % 100n).toString().padStart(2, "0")}`;
-}
 function minor(value: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(value))
     throw new Error("金额须为非负数，最多两位小数");
@@ -45,18 +46,6 @@ function minor(value: string) {
 function decimal(value: string) {
   return display(value).replaceAll(",", "");
 }
-const statusText: Record<string, string> = {
-  pending: "处理中",
-  confirmed: "已到账",
-  void: "已作废",
-  unverified: "未核实",
-  partial: "部分核实",
-  verified: "已核实",
-  bank: "银行转账",
-  broker: "券商入金",
-  exchange: "换汇",
-  withdrawal: "移出台账",
-};
 type Modal =
   | "account"
   | "batch"
@@ -70,11 +59,6 @@ type Modal =
   | "allocate";
 type Form = Record<string, string>;
 
-function transferNumber(t: Transfer) {
-  if (!t.number) return "—";
-  return (t.kind === "broker" ? "入金 #" : "汇款 #") + String(t.number).padStart(2, "0");
-}
-
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API}${path}`, {
     cache: "no-store",
@@ -87,6 +71,9 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
 
 function setTab(tab: Tab, focus?: string, hash = "") {
   const url = new URL(window.location.href);
+  if (tab !== "transfers" || focus) {
+    for (const key of filterKeys) url.searchParams.delete(key);
+  }
   url.searchParams.set("tab", tab);
   if (focus) url.searchParams.set("focus", focus);
   else url.searchParams.delete("focus");
@@ -114,8 +101,7 @@ export default function FundingClient() {
   const [allocations, setAllocations] = useState<
     { batchId: string; amount: string }[]
   >([]);
-  const [selectedFilter, setFilter] = useState("");
-  const filter = focus ? "" : selectedFilter;
+  const filters = useMemo(() => readFilters(search), [search]);
   const [idempotency, setIdempotency] = useState("");
   const bankFlow = form.kind === "bank" || form.kind === "exchange";
   const crossBorder = bankFlow && form.crossBorder === "true";
@@ -181,6 +167,14 @@ export default function FundingClient() {
     setError("");
     setIdempotency(requestKey());
   }
+  useEffect(() => {
+    if (!revision || search.get("create") !== "transfer") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("create") !== "transfer") return;
+    url.searchParams.delete("create");
+    window.history.replaceState(null, "", url);
+    open("transfer");
+  }, [revision, search]);
   function dismissModal() {
     if (busy) return;
     setModal(null);
@@ -328,7 +322,7 @@ export default function FundingClient() {
       setBusy(false);
     }
   }
-  function exportCsv() {
+  function exportCsv(entries: Transfer[], scope: string) {
     const rows = [
       [
         "序号",
@@ -340,20 +334,33 @@ export default function FundingClient() {
         "转出金额",
         "收到币种",
         "收到金额",
+        "另付手续费（转出币种）",
         "状态",
+        "路径核实",
+        "来源核实",
+        "发起日期",
+        "到账日期",
         "备注",
       ],
-      ...transfers.map((t) => [
+      ...entries.map((t) => [
         transferNumber(t),
         dateValue(t.confirmedAt || t.occurredAt),
-        statusText[t.kind],
+        t.crossBorder ? `${category(t)} · ${statusText[t.kind]}` : category(t),
         accountName(t.fromAccountId),
-        accountName(t.toAccountId),
+        t.kind === "withdrawal" ? "台账外" : accountName(t.toAccountId),
         t.currency,
         decimal(t.amount),
         t.receivedCurrency,
         decimal(t.receivedAmount),
+        decimal(t.feeAmount),
         statusText[t.status],
+        statusText[t.pathStatus],
+        t.allocations.map(a => {
+          const batch = batchMap.get(a.batchId);
+          return `${batch?.name || a.batchId} ${statusText[batch?.sourceStatus || "unverified"]}`;
+        }).join(" / ") || "尚未关联来源",
+        dateValue(t.occurredAt),
+        t.confirmedAt ? dateValue(t.confirmedAt) : "",
         t.note,
       ]),
     ];
@@ -365,7 +372,7 @@ export default function FundingClient() {
             .map(
               (v) =>
                 `"${String(v)
-                  .replace(/^[=+@-]/, "'$&")
+                  .replace(/^\s*[=+@-]/, "'$&")
                   .replaceAll('"', '""')}"`,
             )
             .join(","),
@@ -376,7 +383,7 @@ export default function FundingClient() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `券商入金-${today()}.csv`;
+    a.download = `券商入金-${scope}-${today()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -390,6 +397,7 @@ export default function FundingClient() {
       {label}
       <input
         type={type}
+        data-sensitive={type === "number" || key === "name" || key === "institution" || undefined}
         required={required}
         value={type === "date" ? dateValue(form[key] || "") : form[key] || ""}
         onChange={(e) => field(key, e.target.value)}
@@ -408,6 +416,7 @@ export default function FundingClient() {
       {label}
       <select
         required={required}
+        data-sensitive
         value={form[key] || ""}
         onChange={(e) => field(key, e.target.value)}
       >
@@ -438,6 +447,7 @@ export default function FundingClient() {
       <label className="wide">
         待核实事项 / 核实说明
         <textarea
+          data-sensitive
           value={form.sourceNote || ""}
           onChange={(e) => field("sourceNote", e.target.value)}
         />
@@ -453,6 +463,7 @@ export default function FundingClient() {
       {allocations.map((a, i) => (
         <div className="fund-actions" key={i} style={{ marginBottom: 8 }}>
           <select
+            data-sensitive
             aria-label="来源资金"
             className="fund-filter"
             value={a.batchId}
@@ -481,6 +492,7 @@ export default function FundingClient() {
           </select>
           <input
             style={{ width: 130 }}
+            data-sensitive
             aria-label="分配金额"
             placeholder="分配金额"
             required
@@ -516,20 +528,27 @@ export default function FundingClient() {
       </button>
     </div>
   );
-  const visibleTransfers = tab !== "transfers" || !filter ? transfers : transfers.filter(
-    (t) =>
-      t.currency === filter ||
-      t.receivedCurrency === filter ||
-      t.status === filter ||
-      t.toAccountId === filter,
-  );
+  const visibleTransfers = useMemo(() => tab === "transfers"
+    ? transfers.filter(t => matches(t, filters)) : transfers, [tab, transfers, filters]);
+  const templates = useMemo(() => {
+    const active = new Set(accounts.filter(a => !a.archived).map(a => a.id));
+    return routes(transfers).filter(([t]) => t.fromAccountId && active.has(t.fromAccountId) &&
+      (!t.toAccountId || active.has(t.toAccountId)));
+  }, [accounts, transfers]);
+  const principal = modal === "transfer" && /^\d+(\.\d{1,2})?$/.test(form.amount) ? minor(form.amount) : null;
+  const duplicate = principal && transfers.find(t =>
+    t.status !== "void" && t.kind === form.kind &&
+    t.fromAccountId === (form.fromAccountId || null) &&
+    t.toAccountId === (form.kind === "withdrawal" ? null : form.toAccountId || null) &&
+    t.currency === form.currency.trim().toUpperCase() && t.amount === principal &&
+    dateValue(t.occurredAt) === dateValue(form.occurredAt));
   const pendingBatches = batches.filter(
     (b) => !b.voided && b.sourceStatus !== "verified",
   );
   const { byBatch, deposits, remittances, pendingPaths, deposited } = useMemo(
     () => indexTransfers(transfers), [transfers],
   );
-  const batchNames = useMemo(() => new Map(batches.map((b) => [b.id, b.name])), [batches]);
+  const batchMap = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
   useEffect(() => {
     if (loading || !focus) return;
     const row = focusedRow.current;
@@ -583,16 +602,16 @@ export default function FundingClient() {
             <ul className="fund-ledger">
               {sorted.map((t) => (
                 <li key={t.id}>
-                  <strong className="fund-reference">{transferNumber(t)}</strong>
+                  <a className="fund-reference" href={`/funding?tab=transfers&focus=${encodeURIComponent(t.id)}`}>{transferNumber(t)}</a>
                   <div>
-                    <div className="fund-route">
+                    <div className="fund-route" data-sensitive>
                       <span>{accountName(t.fromAccountId)}</span>
                       <span className="fund-route-arrow">→</span>
                       <strong>{accountName(t.toAccountId)}</strong>
                     </div>
                     <time dateTime={day(t)}>{day(t)}</time>
                   </div>
-                  <div className="fund-ledger-amount">
+                  <div className="fund-ledger-amount" data-sensitive>
                     <strong>{display(remittance ? t.amount : t.receivedAmount)} <span>{remittance ? t.currency : t.receivedCurrency}</span></strong>
                     {remittance && <small>到账 {display(t.receivedAmount)} {t.receivedCurrency}</small>}
                   </div>
@@ -660,7 +679,7 @@ export default function FundingClient() {
                   <h2>券商实际入金</h2>
                   <span className="fund-metric-arrow" aria-hidden="true">↓</span>
                   {deposited.size > 0 ? (
-                    <ul className="fund-totals" aria-label="分币种到账合计">
+                    <ul data-sensitive className="fund-totals" aria-label="分币种到账合计">
                       {[...deposited].sort(([left], [right]) => left.localeCompare(right)).map(([currency, amount]) => (
                         <li key={currency}>{display(amount.toString())} <span>{currency}</span></li>
                       ))}
@@ -711,7 +730,7 @@ export default function FundingClient() {
                         const progress = Math.min(percent, 100);
                         const floor = BigInt(extra.floorAmount || "0");
                         return (
-                          <div key={g.id}>
+                          <div key={g.id} data-sensitive>
                             <h3>
                               {g.name} · {g.currency}
                             </h3>
@@ -753,7 +772,7 @@ export default function FundingClient() {
                   </section>
                   {summary && <section className="fund-card">
                     <h2>银行待入金</h2>
-                    <div className="fund-stats">
+                    <div className="fund-stats" data-sensitive>
                       {summary.currencies.map((s) => (
                         <div key={s.currency} className="fund-muted">
                           {s.currency} <strong>{display(s.bankAvailable)}</strong>
@@ -774,7 +793,7 @@ export default function FundingClient() {
                         key={b.id}
                         style={{ marginBottom: 12 }}
                       >
-                        <div>
+                        <div data-sensitive>
                           <strong>{b.name}</strong> · {display(b.amount)}{" "}
                           {b.currency}
                           <div className="fund-muted">
@@ -806,7 +825,8 @@ export default function FundingClient() {
                           key={t.id}
                           style={{ marginBottom: 12 }}
                         >
-                          <div>
+                          <div data-sensitive>
+                            {transferNumber(t) !== "—" && `${transferNumber(t)} · `}
                             {dateValue(t.confirmedAt || t.occurredAt)} · {accountName(t.toAccountId)} ·{" "}
                             {display(t.receivedAmount)} {t.receivedCurrency}
                             <div className="fund-muted">
@@ -816,10 +836,7 @@ export default function FundingClient() {
                             </div>
                           </div>
                           <button
-                            onClick={() => {
-                              setTab("transfers", t.id);
-                              setFilter("");
-                            }}
+                            onClick={() => setTab("transfers", t.id)}
                           >
                             查看流水
                           </button>
@@ -830,42 +847,24 @@ export default function FundingClient() {
               </div>
             </>
           )}
+          {tab === "flow" && <FlowMap transfers={transfers} batches={batchMap} accountName={accountName} />}
+          {tab === "summary" && <SummaryReport transfers={transfers} accountName={accountName} />}
           {tab === "transfers" && (
             <section className="fund-card">
               <div className="fund-head">
-                <h2>全部流水</h2>
+                <h2>全部流水 <span className="fund-count">{visibleTransfers.length} / {transfers.length} 笔</span></h2>
                 <div className="fund-actions">
-                  <select
-                    className="fund-filter"
-                    aria-label="筛选流水"
-                    value={filter}
-                    onChange={(e) => {
-                      if (focus) setTab("transfers");
-                      setFilter(e.target.value);
-                    }}
-                  >
-                    <option value="">全部流水</option>
-                    <option>HKD</option>
-                    <option>CNY</option>
-                    <option value="pending">处理中</option>
-                    <option value="confirmed">已到账</option>
-                    <option value="void">已作废</option>
-                    {accounts
-                      .filter((a) => a.kind === "broker")
-                      .map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                  </select>
-                  <button onClick={exportCsv}>导出 CSV</button>
+                  <button disabled={!visibleTransfers.length} onClick={() => exportCsv(visibleTransfers, "当前筛选")}>导出当前筛选 CSV</button>
+                  <button disabled={!transfers.length} onClick={() => exportCsv(transfers, "全部流水")}>导出全部流水 CSV</button>
                 </div>
               </div>
+              <TransferFilters filters={filters} accounts={accounts} transfers={transfers} />
+              <p className="fund-muted">按到账日筛选，未到账按发起日。银行与币种匹配转出或转入任一端。</p>
               <div className="fund-table">
                 <table>
                   <thead>
                     <tr>
-                      <th>日期 / 类型</th>
+                      <th>序号 / 日期</th>
                       <th>资金路径</th>
                       <th>金额</th>
                       <th>状态</th>
@@ -877,11 +876,10 @@ export default function FundingClient() {
                       <tr key={t.id} ref={focus === t.id ? focusedRow : undefined}
                         data-focused={focus === t.id || undefined} tabIndex={focus === t.id ? -1 : undefined}>
                         <td>
-                          {dateValue(t.confirmedAt || t.occurredAt)}
-                          <small>{t.number && (t.kind === "broker" || t.crossBorder)
-                            ? transferNumber(t) : statusText[t.kind]}</small>
+                          <strong className="fund-reference">{transferNumber(t) === "—" ? category(t) : transferNumber(t)}</strong>
+                          <small>{dateValue(t.confirmedAt || t.occurredAt)}</small>
                         </td>
-                        <td>
+                        <td data-sensitive>
                           {accountName(t.fromAccountId)} →{" "}
                           {t.kind === "withdrawal"
                             ? "台账外"
@@ -899,13 +897,13 @@ export default function FundingClient() {
                               <br />
                               {t.allocations.length ? t.allocations.map((a) => (
                                 <a key={a.batchId} href={`/funding?tab=funds&focus=${encodeURIComponent(a.batchId)}`}>
-                                  {batchNames.get(a.batchId) || a.batchId}：{display(a.amount)} {t.currency}<br />
+                                  {batchMap.get(a.batchId)?.name || a.batchId}：{display(a.amount)} {t.currency} · {statusText[batchMap.get(a.batchId)?.sourceStatus || "unverified"]}<br />
                                 </a>
                               )) : "尚未关联来源"}
                             </small>
                           </details>
                         </td>
-                        <td>
+                        <td data-sensitive>
                           {display(t.receivedAmount)} {t.receivedCurrency}
                           <small>
                             转出 {display(t.amount)} {t.currency}
@@ -1052,7 +1050,7 @@ export default function FundingClient() {
                     {batches.map((b) => (
                       <tr key={b.id} ref={focus === b.id ? focusedRow : undefined}
                         data-focused={focus === b.id || undefined} tabIndex={focus === b.id ? -1 : undefined}>
-                        <td>
+                        <td data-sensitive>
                           {b.name}
                           <small>
                             {accountName(b.accountId)} · {dateValue(b.occurredAt)}
@@ -1066,6 +1064,7 @@ export default function FundingClient() {
                             {byBatch.get(b.id)?.map((t) => (
                               <small key={t.id}>
                                 <a href={`/funding?tab=transfers&focus=${encodeURIComponent(t.id)}`}>
+                                  {transferNumber(t) !== "—" && `${transferNumber(t)} · `}
                                   {dateValue(t.confirmedAt || t.occurredAt)} {accountName(t.fromAccountId)}{" "}
                                   → {accountName(t.toAccountId)} ·{" "}
                                   {display(t.receivedAmount)}{" "}
@@ -1075,17 +1074,17 @@ export default function FundingClient() {
                             ))}
                           </details>
                         </td>
-                        <td>
+                        <td data-sensitive>
                           {display(b.amount)} {b.currency}
                         </td>
-                        <td>
+                        <td data-sensitive>
                           {b.voided
                             ? "已作废"
                             : `${display(b.availableAmount)} ${b.currency}`}
                         </td>
                         <td>
                           {statusText[b.sourceStatus]}
-                          <small>{b.sourceNote}</small>
+                          <small data-sensitive>{b.sourceNote}</small>
                         </td>
                         <td>
                           {!b.voided && (
@@ -1152,9 +1151,9 @@ export default function FundingClient() {
                 </div>
                 {accounts.map((a) => (
                   <p key={a.id}>
-                    <strong>{a.name}</strong> ·{" "}
+                    <a data-sensitive className="fund-reference" href={`/funding?tab=transfers&account=${encodeURIComponent(a.id)}`}>{a.name}</a> ·{" "}
                     {a.kind === "bank" ? "银行" : "券商"}{" "}
-                    <span className="fund-muted">
+                    <span className="fund-muted" data-sensitive>
                       {a.institution} {a.note}
                     </span>{" "}
                     <button
@@ -1193,7 +1192,7 @@ export default function FundingClient() {
                       key={g.id}
                       style={{ marginTop: 12 }}
                     >
-                      <div>
+                      <div data-sensitive>
                         {g.name} · {display(g.amount)} {g.currency}
                         <small className="fund-muted">
                           {" "}
@@ -1297,6 +1296,27 @@ export default function FundingClient() {
                   {input("occurredAt", "银行到账日期", "date", true)}
                   {verificationFields}
                 </>
+              )}
+              {modal === "transfer" && templates.length > 0 && (
+                <label className="wide">常用路径模板（按使用次数排序，套用后清空来源分配）
+                  <select data-sensitive value="" onChange={event => {
+                    const t = templates[Number(event.target.value)][0];
+                    setForm({ ...form, kind: t.kind, fromAccountId: t.fromAccountId || "",
+                      toAccountId: t.toAccountId || "", currency: t.currency, receivedCurrency: t.receivedCurrency,
+                      crossBorder: String(!!t.crossBorder), historical: "false" });
+                    changeAllocations([]);
+                  }}>
+                    <option value="" disabled>选择已有路径</option>
+                    {templates.map((path, index) => {
+                      const t = path[0];
+                      return (
+                        <option key={t.id} value={index}>
+                          {category(t)} · {accountName(t.fromAccountId)} {t.currency} → {t.toAccountId ? accountName(t.toAccountId) : "台账外"} {t.receivedCurrency} · {path.length} 次
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
               )}
               {(modal === "transfer" || modal === "correct") && (
                 <>
@@ -1420,10 +1440,17 @@ export default function FundingClient() {
                 <label className="wide">
                   {modal === "void" ? "作废原因" : "备注"}
                   <textarea
+                    data-sensitive
                     required={modal === "void"}
                     value={form.note || ""}
                     onChange={(e) => field("note", e.target.value)}
                   />
+                </label>
+              )}
+              {duplicate && (
+                <label className="wide fund-duplicate" role="alert">
+                  <input key={duplicate.id} type="checkbox" required />
+                  同日已有相同路径、币种和本金的流水（{transferNumber(duplicate) === "—" ? category(duplicate) : transferNumber(duplicate)} · {statusText[duplicate.status]}），确认仍要登记
                 </label>
               )}
             </div>
