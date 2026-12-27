@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { advanceRoll, deleteImage, deleteRoll, getFilmDb, listOptions, saveImage, saveOptions, saveRoll, type FilmInput } from "@/lib/filmlog/store";
-import { isOptionField } from "@/lib/filmlog/store";
+import { isOptionField, setImageCover } from "@/lib/filmlog/store";
 
 export type Result = { ok: true } | { ok: false; error: string };
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
@@ -57,6 +57,12 @@ export async function uploadImageAction(id: number, form: FormData): Promise<Res
     if (!(file instanceof File) || file.size === 0) throw new Error("请选择图片");
     if (file.size > 10 * 1024 * 1024) throw new Error("单张图片不能超过 10 MB");
     saveImage(getFilmDb(), validId(id), Buffer.from(await file.arrayBuffer()), file.type, file.name);
+    refresh(); return { ok: true };
+  } catch (error) { return failure(error); }
+}
+export async function setImageCoverAction(id: number, imageId: number, cover: boolean): Promise<Result> {
+  try {
+    setImageCover(getFilmDb(), validId(id), validId(imageId), cover);
     refresh(); return { ok: true };
   } catch (error) { return failure(error); }
 }
