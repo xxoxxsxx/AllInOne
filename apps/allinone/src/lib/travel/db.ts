@@ -10,10 +10,9 @@ import path from "node:path";
 import { dataDir } from "@/lib/data-dir";
 import { detectPlatform } from "./platforms";
 import { parsePlaceLines } from "./planning";
-
 import { bookingTypes, emptyPreparation, type Preparation } from "./preparation";
 
-export const TRAVEL_SCHEMA_VERSION = 5;
+export const TRAVEL_SCHEMA_VERSION = 4;
 
 export type PlaceLink = {
   id: number;
@@ -109,6 +108,11 @@ export function openTravelDB(dir?: string, file = ":memory:"): Database.Database
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
+  // 独立扩展表与 v4 核心表兼容，旧行程按需创建记录。
+  db.exec(`CREATE TABLE IF NOT EXISTS trip_preparations (
+    trip_id INTEGER PRIMARY KEY REFERENCES trips(id) ON DELETE CASCADE,
+    preparation TEXT NOT NULL
+  )`);
   return db;
 }
 
@@ -217,9 +221,6 @@ function migrate(db: Database.Database): void {
       INSERT OR IGNORE INTO travel_settings(id) VALUES(1);
     `);
   }
-  if (version < 5) {
-    db.exec(`ALTER TABLE trips ADD COLUMN preparation TEXT NOT NULL DEFAULT ''`);
-  }
   db.pragma(`user_version = ${TRAVEL_SCHEMA_VERSION}`);
 }
 
@@ -304,8 +305,9 @@ function rowToPlace(
 }
 
 export function getTrip(db: Database.Database, tripId: number): Trip | null {
-  const trip = db.prepare(`SELECT id,title,description,start_date,updated_at,preparation FROM trips WHERE id=?`).get(tripId) as
-    | { id: number; title: string; description: string; start_date: string; updated_at: string; preparation: string }
+  const trip = db.prepare(`SELECT id,title,description,start_date,updated_at,preparation FROM trips
+    LEFT JOIN trip_preparations ON trip_id=trips.id WHERE trips.id=?`).get(tripId) as
+    | { id: number; title: string; description: string; start_date: string; updated_at: string; preparation: string | null }
     | undefined;
   if (!trip) return null;
 
@@ -430,8 +432,11 @@ export function savePreparation(db: Database.Database, tripId: number, input: Pr
   plan.budget = input.budget === "" ? "" : amount(input.budget);
   plan.packing = input.packing.map(item => ({ name: name(item.name), packed: item.packed === true }));
   plan.expenses = input.expenses.map(item => ({ name: name(item.name), amount: amount(item.amount) }));
-  const result = db.prepare(`UPDATE trips SET preparation=?,updated_at=? WHERE id=?`).run(JSON.stringify(plan), now(), tripId);
-  if (!result.changes) throw new Error("行程不存在");
+  db.transaction(() => {
+    db.prepare(`INSERT INTO trip_preparations(trip_id,preparation) VALUES(?,?)
+      ON CONFLICT(trip_id) DO UPDATE SET preparation=excluded.preparation`).run(tripId, JSON.stringify(plan));
+    touchTrip(db, tripId);
+  })();
 }
 
 export function copyTrip(db: Database.Database, sourceId: number): number {
