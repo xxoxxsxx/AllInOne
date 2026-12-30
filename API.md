@@ -121,8 +121,8 @@ curl -fsS "$FUNDING/accounts" \
 - `period` 可选 `day`、`week`、`month`、`year`、`custom`。例如 `period=month&date=2030-05-12` 只查 2030 年 5 月的月计划。
 - `date` 匹配覆盖指定日的计划。也可改用 `startDate`、`endDate` 任意一项或两项，匹配与查询区间有重叠的计划，含两端。它们筛选计划周期，不按截止日筛选。
 - `category` 精确匹配分类，`q` 匹配标题子串。中文参数建议使用 `curl -G --data-urlencode`。
-- `status` 可用 `all`、`open`（尚未达标，含逾期）、`minimum`（已达最低目标但未达到最终目标）、`done`（已达最终目标）、`overdue`、`upcoming`（今天起 7 天内截止且尚未达标）。达到最低目标后可以继续累计，不再提示即将截止或逾期。未设置截止日期的不计入这两项。
-- 列表和详情返回 `id`、`version`、`title`、`period`、`start`、`end`、`due`、`category`、`note`、`mode`、`steps`、`current`、`minimum`、`target`、`unit`，并附加 `status`（`open`、`overdue`、`minimum` 或 `done`）和 `percent`。写入返回保存时的字段，不含这两个动态字段。
+- `status` 可用 `all`、`open`（尚未达标，含逾期）、`minimum`（已达任一阶段目标，尚未达到最高档）、`done`（已达最终目标）、`overdue`、`upcoming`（今天起 7 天内截止且尚未达标）。达到最低目标后可以继续累计，不再提示即将截止或逾期。未设置截止日期的不计入这两项。
+- 列表和详情返回 `id`、`version`、`title`、`period`、`start`、`end`、`due`、`category`、`note`、`mode`、`steps`、`current`、`levels`、`minimum`、`target`、`unit`，并附加 `status`（`open`、`overdue`、`minimum` 或 `done`）、`percent`、`currentLevel`（已达到的最高档）、`nextLevel`（下一档）。档位返回 `{name, value}`，没有对应档位时为 `null`。写入返回保存时的字段，不含这些动态字段。
 - 汇总返回 `today`、`total`、`completed`、`minimumReached`、`open`、`overdue`、`upcoming`、`percent` 和 `categories`。每项分类含 `category`、`total`、`completed`、`minimumReached`、`percent`。`minimumReached` 只统计已过最低线且尚未达到最终目标的计划，与 `completed` 不重叠。每个目标按最终目标计算进度，上限为 100%，再等权平均。筛选日期不会重建当时的历史状态，复盘历史变化请读流水。
 
 ### 写入和防重复
@@ -138,10 +138,34 @@ curl -fsS "$FUNDING/accounts" \
 - `title` 必填，去除首尾空白后 1 至 100 字。可选 `category` 最多 24 字、`note` 最多 2000 字。默认创建本月计划，`period` 可改。日、周、月、年使用 `date` 指定周期内任一天，周一开始、周日结束。自定义计划用 `period: "custom"` 和 `start`、`end`，可跨年。
 - `due` 默认周期末日，传 `""` 取消截止日期。PATCH 只传要改的字段和 `version`。调整周期时默认沿用原起始日定位，原截止日为周期末日则跟随新周期，否则保留原值。如果旧截止日落在新周期外，请同时传新 `due` 或清空。
 - `mode: "number"` 要求 `target` 大于 0，可传非负 `current`（默认 0）和 `unit`（最多 12 字）。允许小数和超额完成。进度接口中 `delta` 表示本次增减量，`current` 表示修改后的绝对值，两者只传一项。数值不能变成负数，未变化的进度不产生流水。
-- 数量计划可以设置最低目标 `minimum`，必须满足 `0 < minimum < target`，单位与最终目标相同。例如 `PATCH /api/plans/123` 提交 `{"version":2,"minimum":8,"target":10}`。达到 9 时状态为 `minimum`，进度 90%，达到 10 时变为 `done`。省略 `minimum` 时保留旧值，传 `null` 清除。调整最终目标时，若低于或等于原最低目标，需要同时调整或清除最低目标。切换到步骤模式自动清除。旧版本首次升级时，数量计划备注中形如 `最低目标：8 本` 的独立首行会在单位一致且数值有效时转为最低目标，并保留其余备注。
 - `mode: "steps"` 是默认模式。`steps` 最多 100 项，每项为 `{"text":"整理照片","done":false}`，文本 1 至 200 字，`done` 默认 `false`。有步骤时按勾选数计算，不能直接写 `current`。没有步骤时可用 `current: 1` 完成、`current: 0` 重新打开。
 - 步骤接口不带 `index` 时追加一项，带 `index` 时修改该项的 `text` 或 `done`。下标从 0 开始，请先读取当前版本。PATCH 传 `steps` 会整组替换，传 `[]` 清空并默认重置为未完成。切换 `mode` 会重置原进度，请明确提供新模式所需字段。
 - 批量接口传 `{"items":[...]}`。每项 `action` 默认为 `create`，也可选 `update`、`progress`、`steps`、`delete`。除新建外，每项都要传 `id`、`version`，其余字段与对应的单条请求相同。同一目标多次操作要按顺序递增版本。任何一项失败整批回滚，错误中标明从 0 开始的 `items[i]`，不会留下半批计划、流水或成功回执。
+
+### 多级目标
+
+日、周、月、年及自定义周期均可选填 `levels`。每个计划独立设置两档或更多档，包含最高档。按 `value` 从小到大提交正数，不能重复。`name` 是 1 至 24 字的非空名称，同一计划内不能重名。以下请求体可用于 `POST /api/plans` 或批量创建。
+
+```json
+{
+  "title": "本月跑步",
+  "period": "month",
+  "mode": "number",
+  "unit": "公里",
+  "current": 65,
+  "levels": [
+    {"name":"起步","value":30},
+    {"name":"稳定","value":60},
+    {"name":"进阶","value":80},
+    {"name":"挑战","value":100}
+  ]
+}
+```
+
+- 数量计划以最高档为 `target`，显式传 `target` 时必须与最高档相同。上例已达「稳定」，下一档「进阶」还差 15 公里，进度 65%。达到首档后仍能记录进度，只有达到最高档才计为完成。下调进度时按新值重新计算所属档位。
+- 清单按勾选数分档，档位数值必须是整数，最高档等于全部步骤数。例如 5 个步骤可设置 `[{"name":"起步","value":1},{"name":"过半","value":3},{"name":"全部完成","value":5}]`。
+- PATCH 和批量更新传 `levels` 整组替换，`[]` 取消分级。省略时保留现有档位，单独修改 `target` 或步骤数时自动同步最高档。若最高档不再高于其他档位，请一并调整 `levels`。切换进度模式时原分级清空，可同时指定新档位。
+- 兼容旧接口，`minimum` 返回首档数值，无分级时为 `null`。数量计划单传 `minimum` 可创建两档或调整首档，传 `null` 清除分级。写入时不可同时传 `minimum` 和 `levels`。旧版最低目标与最终目标按原值显示为两档。首次从没有 `minimum` 字段的旧版本升级时，系统仅在数量计划的独立备注首行符合 `最低目标：8 本` 格式、单位一致且数值有效时将其转换为两档，保留其余备注。
 
 ### 进度流水与操作记录
 
@@ -149,7 +173,7 @@ curl -fsS "$FUNDING/accounts" \
 
 每条记录带 `sequence`、`planId`、`action`、`source`、`recordedAt`（UTC）、`occurredOn`、`memo`。操作记录有 `before` 和 `after`，新建的前值和删除的后值为 `null`。`action` 按实际变化归为 `create`、`update`、`progress`、`steps` 或 `delete`。
 
-进度流水包括非零初始进度，以及数量、目标值、清单、单位或模式的变化。返回 `title`、`previous`、`current`、`delta`、`previousMinimum`、`minimum`、`target`、`unit`、`mode`、`version`、`previousSteps` 和 `steps`。仅调整最低目标时 `delta` 为 0。换单位或模式时 `delta` 为 `null`，不要跨单位求和。目标删除后仍可按原 ID 查历史。历史从此版本启用后开始记录，不补造过去的流水。
+进度流水包括非零初始进度，以及数量、目标值、清单、单位或模式的变化。返回 `title`、`previous`、`current`、`delta`、`previousMinimum`、`minimum`、`previousLevels`、`levels`、`target`、`unit`、`mode`、`version`、`previousSteps` 和 `steps`。仅调整档位名称或数值时 `delta` 为 0。换单位或模式时 `delta` 为 `null`，不要跨单位求和。目标删除后仍可按原 ID 查历史。历史从此版本启用后开始记录，不补造过去的流水。
 
 ### 调用示例
 

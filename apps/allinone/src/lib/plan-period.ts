@@ -7,7 +7,14 @@ export function percent(ratio: number) {
   return ratio >= 1 ? 100 : Math.min(99, Math.round(100 * ratio));
 }
 
+export type Level = { name: string; value: number };
+
 type Goal = { current: number; target: number; minimum: number | null; due: string };
+
+export function levelProgress({ current, levels }: { current: number; levels: Level[] }) {
+  const reached = levels.filter(level => level.value <= current);
+  return { currentLevel: reached.at(-1) ?? null, nextLevel: levels[reached.length] ?? null };
+}
 
 function atMinimum(plan: Goal) {
   return plan.minimum !== null && plan.current >= plan.minimum && plan.current < plan.target;

@@ -1,5 +1,5 @@
-import { isDate, isPeriod, matchesStatus, percent, planStatus, planTotals } from "../plan-period";
-import { addQuantity, getPlan, listPlans, PlanError, plansDB, type Plan } from "../plans";
+import { isDate, isPeriod, levelProgress, matchesStatus, percent, planStatus, planTotals } from "../plan-period";
+import { addQuantity, getPlan, legacyLevels, listPlans, PlanError, plansDB, type Plan } from "../plans";
 import { integer } from "./mutations";
 
 function parameters(query: URLSearchParams, allowed: string[]) {
@@ -43,13 +43,15 @@ function history(query: URLSearchParams, id: number | undefined, progress: boole
     return { ...entry, title: after.title, previous: before?.current ?? 0, current: after.current,
       delta: comparable ? addQuantity(after.current, -(before?.current ?? 0)) : null,
       previousMinimum: before?.minimum ?? null, minimum: after.minimum ?? null,
+      previousLevels: before ? before.levels ?? legacyLevels(before.minimum, before.target) : [],
+      levels: after.levels ?? legacyLevels(after.minimum, after.target),
       target: after.target, unit: after.unit, mode: after.mode, version: after.version,
       steps: after.steps, previousSteps: before?.steps ?? [] };
   });
 }
 
 function describe(plan: Plan, today: string) {
-  return { ...plan, status: planStatus(plan, today), percent: percent(plan.current / plan.target) };
+  return { ...plan, ...levelProgress(plan), status: planStatus(plan, today), percent: percent(plan.current / plan.target) };
 }
 
 function summary(plans: Plan[], today: string) {

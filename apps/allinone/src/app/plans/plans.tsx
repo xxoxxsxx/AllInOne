@@ -8,15 +8,15 @@ import type { Plan } from "@/lib/plans";
 import { savePlanAction } from "./actions";
 import { PlanEditor } from "./editor";
 import { Overview, PeriodNav } from "./overview";
-import { matchesStatus, percent, periodLabel, periodRange, periods, planHref, planStatus, shiftDay, type Range } from "@/lib/plan-period";
+import { levelProgress, matchesStatus, percent, periodLabel, periodRange, periods, planHref, planStatus, shiftDay, type Range } from "@/lib/plan-period";
 
-const filters = { all: "全部", open: "未完成", upcoming: "7 天内截止", overdue: "已逾期", minimum: "已达最低目标", done: "已完成" };
+const filters = { all: "全部", open: "未达标", upcoming: "7 天内截止", overdue: "已逾期", minimum: "已达阶段目标", done: "已完成" };
 type View = keyof typeof filters;
 
 function blank(range: Range | null, today: string): Plan {
   const dates = range?.period === "custom" ? periodRange("custom", today, shiftDay(today, 6)) : range ?? periodRange("month", today);
   return { id: 0, version: 0, ...dates, title: "", category: "", due: dates.end, note: "",
-    mode: "steps", steps: [], current: 0, minimum: null, target: 1, unit: "" };
+    mode: "steps", steps: [], current: 0, minimum: null, levels: [], target: 1, unit: "" };
 }
 
 const quantity = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 15 });
@@ -27,10 +27,10 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
   const value = percent(plan.current / plan.target);
   const numeric = plan.mode === "number";
   const unit = numeric ? plan.unit : "项";
-  const { minimum, current, target } = plan;
-  const next = minimum !== null && current < minimum ? minimum : target;
-  const remaining = quantity.format(Number((next - current).toPrecision(12)));
-  const nextLabel = minimum === null ? "" : next === minimum ? "距最低目标" : "距最终目标";
+  const { levels, current, target } = plan;
+  const { currentLevel, nextLevel } = levelProgress(plan);
+  const remaining = quantity.format(Number(((nextLevel?.value ?? target) - current).toPrecision(12)));
+  const hint = nextLevel ? `距「${nextLevel.name}」还差 ${remaining} ${unit}` : `还差 ${remaining} ${unit}`;
   const due = plan.due === today ? "今天截止" : `${plan.due} 截止`;
   function update(changes: Partial<Plan>) {
     start(async () => {
@@ -44,7 +44,7 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
     <header className="plan-line">
       <div className="plan-meta">
         {plan.category && <span data-sensitive>{plan.category}</span>}
-        <strong>{state === "open" ? (plan.current ? "进行中" : "未开始") : filters[state]}</strong>
+        <strong data-sensitive={currentLevel ? true : undefined}>{currentLevel ? `已达「${currentLevel.name}」` : state === "open" ? (current ? "进行中" : "未开始") : filters[state]}</strong>
         {plan.due && <time dateTime={plan.due}>{due}</time>}
       </div>
       <button type="button" className="ui-button" disabled={pending} onClick={edit}>编辑</button>
@@ -56,14 +56,16 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
     </div>
     <div className="plan-meter">
       <progress aria-label="目标进度" max={target} value={Math.min(current, target)} />
-      {minimum !== null && <i aria-hidden="true" style={{ left: `${minimum / target * 100}%` }} />}
+      {levels.slice(0, -1).map(level => <i key={level.name} aria-hidden="true" style={{ left: `${level.value / target * 100}%` }} />)}
     </div>
-    {minimum !== null && <div className="plan-thresholds" data-sensitive>
-      <span data-met={current >= minimum}>{current >= minimum && "✓ "}最低 {quantity.format(minimum)} {unit}</span>
-      <span data-met={current >= target}>{current >= target && "✓ "}最终 {quantity.format(target)} {unit}</span>
+    {levels.length > 0 && <div className="plan-thresholds" data-sensitive>
+      {levels.map(level => <span key={level.name} data-met={current >= level.value}>
+        {current >= level.value && "✓ "}{level.name} {quantity.format(level.value)} {unit}
+      </span>)}
     </div>}
+    {!numeric && nextLevel && <p className="plan-hint" data-sensitive>{hint}</p>}
     {numeric ? <div className="plan-line plan-count">
-      <span data-sensitive>{state === "done" ? "目标已达成" : `${nextLabel}还差 ${remaining} ${unit}`}</span>
+      <span data-sensitive>{state === "done" ? "目标已达成" : hint}</span>
       <button className="ui-button" type="button" disabled={pending || state === "done"}
         onClick={() => update({ current: Math.min(plan.target, plan.current + 1) })}>
         {plan.target - plan.current < 1 && state !== "done" ? "完成剩余" : "+1"}
@@ -102,7 +104,7 @@ export function Plans({ range, today, now, plans, view }: {
   const pages = { day: 20, week: 100, month: 400, year: 4800, custom: 50 }[draft.period];
   return <main className="plans">
     <header className="ui-heading">
-      <div><h1>计划</h1><p className="ui-subtitle">选择计划周期，按步骤或数量记录进度。</p></div>
+      <div><h1>计划</h1><p className="ui-subtitle">按步骤或数量记录进度，可为每个计划设置多级目标。</p></div>
       <button className="ui-button ui-primary" onClick={() => setEditing(draft)}>＋ 新建计划</button>
     </header>
     <PeriodNav range={range} today={today} />
@@ -116,7 +118,9 @@ export function Plans({ range, today, now, plans, view }: {
       <p>可以从空白开始，也可以选一个例子，改成自己的计划后再保存。</p>
       <div>
         <button className="ui-button" onClick={() => setEditing({ ...draft, title: `阅读 ${pages} 页`, category: "学习",
-          mode: "number", target: pages, unit: "页", note: "睡前阅读，记下最有用的一句话。" })}>阅读 {pages} 页 · 按数量</button>
+          mode: "number", target: pages, unit: "页", note: "睡前阅读，记下最有用的一句话。",
+          levels: [{ name: "保底", value: pages / 2 }, { name: "进阶", value: pages * 0.8 }, { name: "挑战", value: pages }],
+        })}>阅读 {pages} 页 · 多级目标</button>
         <button className="ui-button" onClick={() => setEditing({ ...draft, title: "整理照片", category: "摄影",
           steps: ["导入照片", "挑选喜欢的照片", "调整色彩并导出", "备份原片"].map(text => ({ text, done: false })) })}>整理照片 · 按步骤</button>
       </div>

@@ -1,5 +1,5 @@
-import { isDate, isPeriod, periodRange } from "../plan-period";
-import { addQuantity, deletePlan, getPlan, PlanError, savePlan, type ChangeInfo, type Plan } from "../plans";
+import { isDate, isPeriod, periodRange, type Level } from "../plan-period";
+import { addQuantity, deletePlan, getPlan, legacyLevels, PlanError, savePlan, validateLevels, type ChangeInfo, type Plan } from "../plans";
 
 type Body = Record<string, unknown>;
 
@@ -29,8 +29,12 @@ function parseStep(input: unknown) {
   return { text: step.text, done: step.done === true };
 }
 
+function withTarget(levels: Level[], target: number) {
+  return levels.map((level, i) => i === levels.length - 1 ? { ...level, value: target } : level);
+}
+
 function edit(body: Body, today: string, old?: Plan): Plan {
-  fields(body, ["title", "category", "note", "period", "date", "start", "end", "due", "mode", "steps", "current", "target", "minimum", "unit"]);
+  fields(body, ["title", "category", "note", "period", "date", "start", "end", "due", "mode", "steps", "current", "target", "minimum", "levels", "unit"]);
   if (!Object.keys(body).length) throw new PlanError("请提供计划字段");
   const period = body.period === undefined ? old?.period ?? "month" : body.period;
   if (!isPeriod(period)) throw new PlanError("无效的计划周期");
@@ -46,18 +50,26 @@ function edit(body: Body, today: string, old?: Plan): Plan {
   if (mode === "number" && "steps" in body) throw new PlanError("数量计划不能设置步骤");
   if (mode === "steps" && ("target" in body || "unit" in body)) throw new PlanError("步骤计划不能设置目标值或单位");
   const existing = old?.mode === mode ? old : undefined;
-  const minimum = body.minimum === undefined ? existing?.minimum ?? null : body.minimum;
-  if (minimum !== null && (mode !== "number" || typeof minimum !== "number")) {
-    throw new PlanError("仅数量计划可设置数值型 minimum，传 null 可清除");
-  }
+  if ("minimum" in body && "levels" in body) throw new PlanError("minimum 与 levels 不能同时设置");
   if (body.steps !== undefined && !Array.isArray(body.steps)) throw new PlanError("steps 必须是数组");
   const steps = body.steps === undefined ? existing?.steps ?? [] : body.steps.map(parseStep);
   const current = body.current === undefined ? (body.steps === undefined ? existing?.current ?? 0 : 0) : body.current;
   if (mode === "steps" && (steps.length ? "current" in body : current !== 0 && current !== 1)) {
     throw new PlanError("有步骤时自动计算进度，无步骤时 current 只能为 0 或 1");
   }
-  const target = body.target === undefined ? existing?.target : body.target;
-  if (typeof current !== "number" || (mode === "number" && typeof target !== "number")) throw new PlanError("请提供数字进度和目标值");
+  const supplied = "levels" in body ? validateLevels(body.levels, mode) : undefined;
+  const target = mode === "steps" ? steps.length || 1 : body.target === undefined
+    ? supplied?.at(-1)?.value ?? existing?.target : body.target;
+  if (typeof current !== "number" || typeof target !== "number") throw new PlanError("请提供数字进度和目标值");
+  let levels = supplied ?? withTarget(existing?.levels ?? [], target);
+  if ("minimum" in body) {
+    if (body.minimum !== null && (mode !== "number" || typeof body.minimum !== "number")) {
+      throw new PlanError("仅数量计划可设置数值型 minimum，传 null 可清除");
+    }
+    if (body.minimum === null) levels = [];
+    else if (levels.length) levels[0] = { ...levels[0], value: body.minimum };
+    else levels = legacyLevels(body.minimum, target);
+  }
   const due = old && old.due !== old.end ? old.due : range.end;
   function text(key: string, fallback = "") {
     const value = body[key];
@@ -66,8 +78,8 @@ function edit(body: Body, today: string, old?: Plan): Plan {
     return value;
   }
   return {
-    ...range, id: old?.id ?? 0, version: old?.version ?? 0, mode, steps, current, minimum,
-    target: typeof target === "number" ? target : 1, unit: text("unit", existing?.unit),
+    ...range, id: old?.id ?? 0, version: old?.version ?? 0, mode, steps, current, levels,
+    minimum: levels[0]?.value ?? null, target, unit: text("unit", existing?.unit),
     title: text("title", old?.title), category: text("category", old?.category), note: text("note", old?.note), due: text("due", due),
   };
 }
@@ -100,7 +112,7 @@ function changeStep(plan: Plan, body: Body) {
   } else {
     steps.push(parseStep(body));
   }
-  return { ...plan, steps };
+  return { ...plan, steps, levels: withTarget(plan.levels, steps.length) };
 }
 
 function mutate(operation: Body, source: string, today: string) {

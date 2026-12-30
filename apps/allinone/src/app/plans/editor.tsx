@@ -18,6 +18,21 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
   const range = isDate(date) ? periodRange(period, date, end) : null;
   const deadline = due === "auto" ? range?.end ?? "" : due;
   const [steps, setSteps] = useState(plan.steps.length ? plan.steps : [emptyStep]);
+  const stepCount = steps.filter(step => step.text.trim()).length;
+  const [target, setTarget] = useState(String(plan.mode === "number" ? plan.target : 100));
+  const [tiers, setTiers] = useState(() => {
+    const rows = plan.levels.slice(0, -1).map(level => ({ name: level.name, value: String(level.value) }));
+    return { number: plan.mode === "number" ? rows : [], steps: plan.mode === "steps" ? rows : [] };
+  });
+  const [finalNames, setFinalNames] = useState({
+    number: (plan.mode === "number" && plan.levels.at(-1)?.name) || "最终目标",
+    steps: (plan.mode === "steps" && plan.levels.at(-1)?.name) || "全部完成",
+  });
+  const tiersForMode = tiers[mode];
+  const finalValue = mode === "steps" ? stepCount : Number(target);
+  function updateTiers(rows: typeof tiersForMode) {
+    setTiers({ ...tiers, [mode]: rows });
+  }
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const existing = plan.id !== 0;
@@ -31,6 +46,8 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
     if (data && (!range || !isDate(range.end) || range.end < range.start)) return setError("请选择有效的计划周期");
     if (!data && !window.confirm("确认删除这个目标？删除后无法撤销，操作记录和进度流水会保留。")) return;
     if (data && existing && mode !== plan.mode && !window.confirm("切换进度方式会替换原有步骤或数量，确认保存？")) return;
+    const levels = tiersForMode.map(row => ({ name: row.name, value: Number(row.value) })).sort((a, b) => a.value - b.value);
+    if (levels.length) levels.push({ name: finalNames[mode], value: finalValue });
     setError("");
     start(async () => {
       try {
@@ -39,8 +56,8 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
           title: String(data.get("title")), category: String(data.get("category")),
           due: deadline, note: String(data.get("note")),
           current: mode === "number" ? Number(data.get("current")) : Number(data.has("done")),
-          minimum: data.get("minimum") ? Number(data.get("minimum")) : null,
-          target: Number(data.get("target")), unit: String(data.get("unit") ?? ""),
+          levels, minimum: levels[0]?.value ?? null,
+          target: finalValue, unit: String(data.get("unit") ?? ""),
         }) : await deletePlanAction(plan.id, plan.version);
         if (message) return setError(message);
         close();
@@ -99,10 +116,8 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
           <div className="plan-fields plan-quantities">
             <label>已完成<input name="current" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.current : 0} /></label>
             <label>单位<input name="unit" maxLength={12} placeholder="本、次、公里" defaultValue={plan.mode === "number" ? plan.unit : "%"} /></label>
-            <label>最低目标（可选）<input name="minimum" type="number" min="0" step="any" placeholder="不设最低目标" defaultValue={plan.minimum ?? ""} /></label>
-            <label>最终目标<input name="target" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.target : 100} /></label>
+            <label>最终目标<input name="target" type="number" required min="0" step="any" value={target} onChange={event => setTarget(event.target.value)} /></label>
           </div>
-          <p className="plan-hint">达到最低目标后不再提示逾期，进度仍按最终目标计算。</p>
         </fieldset>
         {mode === "steps" && <div className="plan-step-list">
           {steps.map((step, i) => <div className="plan-step" key={i}>
@@ -127,6 +142,28 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
           </div>
           <p>勾选后自动计算进度。留空时可直接勾选整个目标。</p>
         </div>}
+        <section className="plan-level-editor" key={mode} aria-label="多级目标">
+          <div className="plan-line">
+            <strong>多级目标</strong>
+            <button type="button" className="ui-button" disabled={mode === "steps" && tiersForMode.length + 1 >= stepCount}
+              onClick={() => updateTiers([...tiersForMode, { name: tiersForMode.length ? "" : "保底", value: "" }])}>＋ 添加档位</button>
+          </div>
+          <p className="plan-hint">{mode === "steps" ? "按完成的步骤数分档，至少需要两步。" : "例如跑步目标可分为保底、进阶、挑战。"}保存时按数值排序，达到首档后不再提示逾期。</p>
+          {tiersForMode.map((tier, i) => <div className="plan-tier" key={i}>
+            <input required aria-label={`第 ${i + 1} 档名称`} placeholder="档位名称" maxLength={24} value={tier.name}
+              onChange={event => updateTiers(tiersForMode.map((row, j) => i === j ? { ...row, name: event.target.value } : row))} />
+            <input required aria-label={`第 ${i + 1} 档数值`} placeholder={mode === "steps" ? "完成几项" : "目标值"} type="number"
+              min="0" step={mode === "steps" ? 1 : "any"} value={tier.value}
+              onChange={event => updateTiers(tiersForMode.map((row, j) => i === j ? { ...row, value: event.target.value } : row))} />
+            <button type="button" className="ui-button" aria-label={`移除第 ${i + 1} 档`}
+              onClick={() => updateTiers(tiersForMode.filter((_, j) => i !== j))}>×</button>
+          </div>)}
+          {tiersForMode.length > 0 && <div className="plan-tier">
+            <input required maxLength={24} aria-label="最高档名称" placeholder="最高档名称" value={finalNames[mode]}
+              onChange={event => setFinalNames({ ...finalNames, [mode]: event.target.value })} />
+            <span data-sensitive>最高档 · {finalValue}{mode === "steps" ? " 项" : ""}</span>
+          </div>}
+        </section>
         <label>执行安排与复盘<textarea name="note" rows={3} maxLength={2000} defaultValue={plan.note}
           placeholder="下一步做什么、什么时候做？完成后记下收获。" /></label>
       </fieldset>
