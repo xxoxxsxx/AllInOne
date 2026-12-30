@@ -12,6 +12,7 @@ import { ToolIcon } from "./tool-icon";
 const actions = [
   ["reminders", "新建提醒", "/reminders?create=reminder"],
   ["plans", "新建计划", "/plans?create=plan"],
+  ["notes", "新建笔记", "/notes?create=note"],
   ["funding", "登记入金 / 转账", "/funding?create=transfer"],
   ["filmlog", "记录胶卷", "/filmlog?create=roll"],
   ["documents", "新增证件", "/documents?create=document"],

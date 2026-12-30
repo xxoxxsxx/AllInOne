@@ -11,6 +11,7 @@ export const ICONS: Record<string, string> = {
   qrcode: "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h-3zM21 14v2m-7 5h2m4-2v2h1",
   map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15",
   idcard: "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Zm2 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM5 16q3-4 6 0m3-6h5m-5 4h3",
+  notebook: "M6 3h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2V5q0-2 2-2Zm2 0v18m3-13h6m-6 4h4",
   bell: "M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4Zm5 10q2 2 4 0",
   dashboard: "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
   pulse: "M2 12h5l3-9 4 18 3-9h5",

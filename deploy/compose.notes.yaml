@@ -1,0 +1,13 @@
+# 与 compose.yaml 叠加使用。先在 .env 中指定真实的笔记目录。
+services:
+  allinone:
+    environment:
+      NOTES_DIR: /notes
+      NOTES_MODE: "${ALLINONE_NOTES_MODE:-single}"
+    volumes:
+      - type: bind
+        source: "${ALLINONE_NOTES_DIR:?请在 .env 中指定 NAS 笔记目录}"
+        target: /notes
+        read_only: ${ALLINONE_NOTES_READ_ONLY:-true}
+        bind:
+          create_host_path: false

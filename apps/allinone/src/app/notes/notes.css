@@ -1,0 +1,84 @@
+.portal-content:has(> .notebook) { padding: 0; }
+.notes-setup { max-width: 640px; margin: 7vh auto; padding: clamp(18px, 4vw, 40px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.notes-setup h1 { margin: 18px 0 12px; font-size: 23px; font-weight: 650; }
+.notes-setup p, .note-empty p { color: var(--text-2); }
+.notes-setup ol { list-style: decimal; margin: 24px 0; padding-left: 22px; }
+.notes-setup li + li { margin-top: 14px; }
+.notebook {
+  --control-height: 34px;
+  --control-padding: 5px 11px;
+  display: grid;
+  grid-template-columns: clamp(250px, 25%, 340px) minmax(0, 1fr);
+  height: calc(100dvh - var(--portal-bar-height));
+  background: var(--surface);
+  font-size: 14px;
+}
+.notebook button, .notebook summary { cursor: pointer; }
+.note-library, .note-panel { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.note-library { background: var(--surface-2); border-right: 1px solid var(--border); padding: 0 14px; }
+.note-row { display: flex; align-items: center; gap: 10px; min-height: 66px; }
+.note-row .tool-icon { width: 32px; height: 32px; }
+.note-row .tool-icon svg { width: 19px; height: 19px; }
+.note-row h1 { font-size: 18px; font-weight: 650; margin-right: auto; }
+.note-link { color: var(--text-2); font-size: 13px; padding: 6px 2px; }
+.note-link:hover { color: var(--accent); }
+.note-vault { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.note-vault select { flex: 1; width: 0; }
+.note-vault label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.note-library :is(input[type="search"], select), .note-fields :is(input, select) { min-width: 0; border: 1px solid var(--border); padding: 7px 11px; }
+.note-count { font-size: 12px; color: var(--text-2); padding: 18px 6px 8px; }
+.note-library nav { overflow: auto; padding: 2px 2px 28px; scrollbar-width: thin; }
+.note-library summary, .note-item, .note-library nav p { display: block; padding: 8px 10px; width: 100%; text-align: left; overflow-wrap: anywhere; border-radius: 7px; }
+.note-library summary { display: list-item; list-style-position: inside; font-weight: 550; }
+.note-library summary::marker { color: var(--text-2); font-size: 11px; }
+.note-library details > div { margin-left: 12px; border-left: 1px solid var(--border); padding-left: 6px; }
+.note-library summary:hover, .note-item:hover { background: var(--surface); }
+.note-item[aria-current] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.note-item small { display: block; margin-top: 3px; font-size: 12px; color: var(--text-2); font-weight: normal; }
+.note-item mark { background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; }
+.note-actions { border-bottom: 1px solid var(--border); padding-inline: clamp(14px, 3vw, 32px); }
+.note-back { display: none; }
+.note-path { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.note-error { padding: 12px 20px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }
+.note-empty { margin: auto; padding: 20px; text-align: center; }
+.note-empty .tool-icon { margin: 0 auto 16px; width: 54px; height: 54px; border-radius: 15px; }
+.note-empty h2 { font-size: 19px; font-weight: 600; }
+.note-empty p { margin: 8px 0 20px; }
+.note-fields { display: flex; gap: 10px; padding: 14px 5%; }
+.note-fields select { max-width: 40%; }
+.note-fields input { flex: 1; }
+.note-scroll { flex: 1; overflow: auto; }
+.note-article, .note-panel textarea.note-source { width: 100%; max-width: 860px; margin: 0 auto; padding: clamp(20px, 4vw, 50px) 5% 64px; font-size: 16px; line-height: 1.9; overflow-wrap: anywhere; }
+.note-panel textarea.note-source { flex: 1; min-height: 0; resize: none; border: none; box-shadow: none; outline: none; border-radius: 0; font-family: ui-monospace, monospace; }
+.note-panel footer { display: flex; justify-content: space-between; padding: 10px 20px; font-size: 12px; color: var(--text-2); border-top: 1px solid var(--border); }
+.note-article :is(h1,h2,h3,h4,h5,h6) { margin: 1.6em 0 .65em; font-weight: 650; line-height: 1.4; }
+.note-article h1 { font-size: 1.85em; }
+.note-article h2 { font-size: 1.45em; }
+.note-article h3 { font-size: 1.2em; }
+.note-article :is(p, ul, ol, pre, blockquote, table, hr) { margin-block: 1em; }
+.note-article > :first-child { margin-top: 0; }
+.note-article ul { list-style: disc; padding-left: 1.5em; }
+.note-article ol { list-style: decimal; padding-left: 1.5em; }
+.note-article li :is(ol,ul) { margin-block: .25em; }
+.note-article a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.note-article .note-missing { color: var(--text-2); text-decoration: underline dotted; }
+.note-article blockquote { padding: 2px 18px; border-left: 3px solid var(--accent); color: var(--text-2); background: var(--surface-2); }
+.note-article code, .notes-setup code { padding: 2px 5px; border-radius: 5px; background: var(--surface-2); font-size: .91em; }
+.note-article pre { overflow: auto; padding: 16px; background: var(--surface-2); border-radius: 10px; }
+.note-article pre code { padding: 0; }
+.note-article img { max-width: 100%; height: auto; border-radius: 8px; margin-block: 12px; }
+.note-article table { display: block; overflow-x: auto; }
+.note-article th, .note-article td { border: 1px solid var(--border); padding: 6px 12px; }
+.note-article th { background: var(--surface-2); }
+@container workspace (max-width: 740px) {
+  .notebook { grid-template-columns: minmax(0, 1fr); }
+  .notebook[data-list="true"] .note-panel, .notebook[data-list="false"] .note-library { display: none; }
+  .note-back { display: block; }
+  .note-fields { flex-wrap: wrap; }
+  .note-fields select { flex: 1; max-width: 100%; }
+  .note-fields input { flex: 1 0 100%; }
+  .note-row { min-height: 58px; gap: 8px; }
+  .note-library { border: 0; }
+  .note-item, .note-library summary { padding-block: 11px; }
+  .note-article h1 { font-size: 1.55em; }
+}

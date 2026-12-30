@@ -197,6 +197,21 @@
     "integration": "path"
   },
   {
+    "id": "notes",
+    "name": "笔记",
+    "description": "浏览、搜索和编辑 NAS 上的 Markdown 笔记",
+    "category": "life",
+    "tags": ["笔记", "知识库", "Markdown", "Obsidian"],
+    "icon": "notebook",
+    "kind": "service",
+    "entry": "/notes",
+    "openMode": "same-tab",
+    "order": 54,
+    "visible": true,
+    "lifecycle": "active",
+    "integration": "path"
+  },
+  {
     "id": "documents",
     "name": "证件夹",
     "description": "证件与签证有效期管理：分类、标签、扫描件附件与到期提醒",
