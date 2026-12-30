@@ -4,6 +4,7 @@ services:
     environment:
       NOTES_DIR: /notes
       NOTES_MODE: "${ALLINONE_NOTES_MODE:-single}"
+      NOTES_FILE_MODE: "${ALLINONE_NOTES_FILE_MODE:-0644}"
     volumes:
       - type: bind
         source: "${ALLINONE_NOTES_DIR:?请在 .env 中指定 NAS 笔记目录}"

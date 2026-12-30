@@ -5,13 +5,28 @@ import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
 
 const maxNote = 2 * 1024 * 1024;
+const defaultFileMode = 0o644;
+
+function noteFileMode() {
+  const value = process.env.NOTES_FILE_MODE;
+  if (!value) return defaultFileMode;
+  if (!/^0?[0-7]{3}$/.test(value) || parseInt(value, 8) === 0) {
+    throw new NotesError('NOTES_FILE_MODE 须为三位八进制权限，例如 0664。', 503);
+  }
+  return parseInt(value, 8);
+}
+
 const images = new Map([
   ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.png', 'image/png'], ['.webp', 'image/webp'],
   ['.gif', 'image/gif'], ['.avif', 'image/avif'], ['.bmp', 'image/bmp'],
 ]);
 
 export class NotesError extends Error {
-  constructor(message: string, readonly status = 400) { super(message); }
+  readonly status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
 }
 
 function baseDir() {
@@ -189,6 +204,7 @@ export async function saveNote(root: string, input: { file: string; text: string
   }
   const data = Buffer.from(text);
   if (data.length > maxNote || data.includes(0)) throw new NotesError('正文必须是 2 MiB 以内的 Markdown 文本。');
+  const configuredMode = noteFileMode();
   const temp = path.join(path.dirname(target), `.notes-${randomUUID()}.tmp`);
   const info = expected === null ? null : await lstat(target).catch((err: NodeJS.ErrnoException) => {
     if (err.code === 'ENOENT') throw new NotesError('原笔记已被移走，请另存副本。', 409);
@@ -200,7 +216,8 @@ export async function saveNote(root: string, input: { file: string; text: string
   try {
     try {
       await handle.writeFile(data);
-      if (info) await handle.chmod(info.mode & 0o777);
+      // 显式 chmod，避免异常 umask 创建出 000 文件；保留已有有效权限。
+      await handle.chmod(info ? (info.mode & 0o777) || configuredMode : configuredMode);
       await handle.sync();
     } finally { await handle.close(); }
     // 硬链接发布完整的新文件，目标已存在时绝不覆盖。

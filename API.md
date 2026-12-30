@@ -245,7 +245,7 @@ curl -fsS "$NOTES" -H 'Content-Type: application/json' -H 'X-Notes: save' \
 | `GET /api/notes?image=路径` | 读取仓库图片 | 图片二进制内容 |
 | `POST /api/notes` | 新建或整篇更新 | `file` 和保存后的 `version` |
 
-写入需同时发送 `Content-Type: application/json` 和 `X-Notes: save`，浏览器仅支持同源写入。JSON 必须包含 `file`、`text`、`version` 三项。`file` 用仓库相对路径，包含 `.md` 后缀，父目录必须已存在。`text` 是完整的 UTF-8 Markdown 正文，最多 2 MiB。
+写入需同时发送 `Content-Type: application/json` 和 `X-Notes: save`，浏览器仅支持同源写入。JSON 必须包含 `file`、`text`、`version` 三项。`file` 用仓库相对路径，包含 `.md` 后缀，父目录必须已存在。`text` 是完整的 UTF-8 Markdown 正文，最多 2 MiB。新建笔记权限默认 `0644`，可用 `NOTES_FILE_MODE` 设置为 `0664` 等值；已有笔记保留原权限（`000` 会恢复为默认值）。
 
 - **新建**时传 `"version": null`，重名返回 `409`。
 - **修改或追加**时先按完整路径读取，保留原文中未要求修改的部分，提交合并后的全文并原样带回这次读取的 `version`。搜索摘要不能用作原文。接口没有直接追加、删除或移动操作。
