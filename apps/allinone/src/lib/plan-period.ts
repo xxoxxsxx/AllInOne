@@ -7,24 +7,32 @@ export function percent(ratio: number) {
   return ratio >= 1 ? 100 : Math.min(99, Math.round(100 * ratio));
 }
 
-type Goal = { current: number; target: number; due: string };
+type Goal = { current: number; target: number; minimum: number | null; due: string };
+
+function atMinimum(plan: Goal) {
+  return plan.minimum !== null && plan.current >= plan.minimum && plan.current < plan.target;
+}
+
 export function planStatus(plan: Goal, today: string) {
   if (plan.current >= plan.target) return "done";
+  if (atMinimum(plan)) return "minimum";
   if (plan.due && plan.due < today) return "overdue";
   return "open";
 }
 
 export function matchesStatus(plan: Goal, view: string, today: string) {
   if (view === "all") return true;
-  if (view === "open") return plan.current < plan.target;
-  if (view === "upcoming") return plan.current < plan.target && plan.due >= today && plan.due < shiftDay(today, 7);
-  return planStatus(plan, today) === view;
+  const status = planStatus(plan, today);
+  if (view === "open") return status === "open" || status === "overdue";
+  if (view === "upcoming") return status === "open" && plan.due >= today && plan.due < shiftDay(today, 7);
+  return status === view;
 }
 
 export function planTotals(plans: Goal[]) {
   const completed = plans.filter(p => p.current >= p.target).length;
   const total = plans.reduce((sum, p) => sum + Math.min(p.current / p.target, 1), 0);
-  return { total: plans.length, completed, percent: plans.length ? percent(total / plans.length) : 0 };
+  const minimumReached = plans.filter(atMinimum).length;
+  return { total: plans.length, completed, minimumReached, percent: plans.length ? percent(total / plans.length) : 0 };
 }
 
 export function isPeriod(value: unknown): value is Period {

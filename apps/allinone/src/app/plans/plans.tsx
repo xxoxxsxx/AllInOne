@@ -10,14 +10,16 @@ import { PlanEditor } from "./editor";
 import { Overview, PeriodNav } from "./overview";
 import { matchesStatus, percent, periodLabel, periodRange, periods, planHref, planStatus, shiftDay, type Range } from "@/lib/plan-period";
 
-const filters = { all: "全部", open: "未完成", upcoming: "7 天内截止", overdue: "已逾期", done: "已完成" };
+const filters = { all: "全部", open: "未完成", upcoming: "7 天内截止", overdue: "已逾期", minimum: "已达最低目标", done: "已完成" };
 type View = keyof typeof filters;
 
 function blank(range: Range | null, today: string): Plan {
   const dates = range?.period === "custom" ? periodRange("custom", today, shiftDay(today, 6)) : range ?? periodRange("month", today);
   return { id: 0, version: 0, ...dates, title: "", category: "", due: dates.end, note: "",
-    mode: "steps", steps: [], current: 0, target: 1, unit: "" };
+    mode: "steps", steps: [], current: 0, minimum: null, target: 1, unit: "" };
 }
+
+const quantity = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 15 });
 
 function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () => void }) {
   const [pending, start] = useTransition();
@@ -25,6 +27,10 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
   const value = percent(plan.current / plan.target);
   const numeric = plan.mode === "number";
   const unit = numeric ? plan.unit : "项";
+  const { minimum, current, target } = plan;
+  const next = minimum !== null && current < minimum ? minimum : target;
+  const remaining = quantity.format(Number((next - current).toPrecision(12)));
+  const nextLabel = minimum === null ? "" : next === minimum ? "距最低目标" : "距最终目标";
   const due = plan.due === today ? "今天截止" : `${plan.due} 截止`;
   function update(changes: Partial<Plan>) {
     start(async () => {
@@ -46,11 +52,18 @@ function PlanCard({ plan, today, edit }: { plan: Plan; today: string; edit: () =
     <p className="plan-hint">{periods[plan.period]}计划 · {periodLabel(plan)}{plan.end < today ? " · 周期已结束" : ""}</p>
     <h2 data-sensitive>{plan.title}</h2>
     <div className="plan-line" data-sensitive>
-      <span>{plan.current} / {plan.target} {unit}</span><b>{value}%</b>
+      <span>{quantity.format(current)} / {quantity.format(target)} {unit}</span><b>{value}%</b>
     </div>
-    <progress aria-label="目标进度" max={100} value={value} />
+    <div className="plan-meter">
+      <progress aria-label="目标进度" max={target} value={Math.min(current, target)} />
+      {minimum !== null && <i aria-hidden="true" style={{ left: `${minimum / target * 100}%` }} />}
+    </div>
+    {minimum !== null && <div className="plan-thresholds" data-sensitive>
+      <span data-met={current >= minimum}>{current >= minimum && "✓ "}最低 {quantity.format(minimum)} {unit}</span>
+      <span data-met={current >= target}>{current >= target && "✓ "}最终 {quantity.format(target)} {unit}</span>
+    </div>}
     {numeric ? <div className="plan-line plan-count">
-      <span data-sensitive>{state === "done" ? "目标已达成" : `还差 ${Number((plan.target - plan.current).toPrecision(12))} ${unit}`}</span>
+      <span data-sensitive>{state === "done" ? "目标已达成" : `${nextLabel}还差 ${remaining} ${unit}`}</span>
       <button className="ui-button" type="button" disabled={pending || state === "done"}
         onClick={() => update({ current: Math.min(plan.target, plan.current + 1) })}>
         {plan.target - plan.current < 1 && state !== "done" ? "完成剩余" : "+1"}

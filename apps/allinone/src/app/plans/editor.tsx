@@ -39,6 +39,7 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
           title: String(data.get("title")), category: String(data.get("category")),
           due: deadline, note: String(data.get("note")),
           current: mode === "number" ? Number(data.get("current")) : Number(data.has("done")),
+          minimum: data.get("minimum") ? Number(data.get("minimum")) : null,
           target: Number(data.get("target")), unit: String(data.get("unit") ?? ""),
         }) : await deletePlanAction(plan.id, plan.version);
         if (message) return setError(message);
@@ -95,11 +96,13 @@ export function PlanEditor({ plan, today, close }: { plan: Plan; today: string; 
           <label><input type="radio" name="mode" checked={mode === "number"} onChange={() => setMode("number")} />按数量</label>
         </div>
         <fieldset hidden={mode !== "number"} disabled={mode !== "number"}>
-          <div className="plan-fields">
+          <div className="plan-fields plan-quantities">
             <label>已完成<input name="current" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.current : 0} /></label>
-            <label>目标值<input name="target" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.target : 100} /></label>
             <label>单位<input name="unit" maxLength={12} placeholder="本、次、公里" defaultValue={plan.mode === "number" ? plan.unit : "%"} /></label>
+            <label>最低目标（可选）<input name="minimum" type="number" min="0" step="any" placeholder="不设最低目标" defaultValue={plan.minimum ?? ""} /></label>
+            <label>最终目标<input name="target" type="number" required min="0" step="any" defaultValue={plan.mode === "number" ? plan.target : 100} /></label>
           </div>
+          <p className="plan-hint">达到最低目标后不再提示逾期，进度仍按最终目标计算。</p>
         </fieldset>
         {mode === "steps" && <div className="plan-step-list">
           {steps.map((step, i) => <div className="plan-step" key={i}>

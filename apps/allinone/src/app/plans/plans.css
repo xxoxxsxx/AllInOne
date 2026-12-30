@@ -56,6 +56,11 @@
 .plan-card { --bar: var(--ui-action); scroll-margin-top: 60px; }
 .plan-card:target { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
 .plan-card[data-state="done"] { --bar: var(--ui-success); }
+.plan-meter { position: relative; margin-block: 8px 12px; }
+.plans .plan-meter progress { margin: 0; }
+.plan-meter i { position: absolute; inset-block: -3px; width: 2px; transform: translateX(-50%); background: var(--ui-text); border-radius: 2px; box-shadow: 0 0 0 1px var(--ui-surface); }
+.plan-thresholds { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--ui-muted); font-size: var(--ui-caption-size); margin-bottom: 6px; }
+.plan-card[data-state="minimum"] .plan-meta strong, .plan-thresholds [data-met="true"] { color: var(--ui-success); font-weight: 600; }
 .plan-card[data-state="overdue"] { --bar: var(--ui-warning); }
 .plan-card[data-state="overdue"] time { color: var(--ui-danger); }
 .plan-card header.plan-line { flex-wrap: nowrap; }
@@ -108,6 +113,7 @@
 .plan-editor :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { border: 1px solid var(--ui-border); width: 100%; min-width: 0; padding: 7px 10px; }
 .plan-editor textarea { resize: vertical; }
 .plan-fields { display: grid; gap: 10px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.plan-quantities { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 6px; }
 .plan-editor .plan-modes { gap: 24px; }
 .plan-step-list { gap: 8px; }
 .plan-editor .plan-step { flex-wrap: nowrap; }

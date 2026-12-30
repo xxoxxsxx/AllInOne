@@ -16,6 +16,7 @@ export type Plan = Range & {
   steps: { text: string; done: boolean }[];
   current: number;
   target: number;
+  minimum: number | null;
   unit: string;
 };
 
@@ -31,7 +32,7 @@ export function plansDB() {
     year INTEGER NOT NULL, period TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL,
     title TEXT NOT NULL, category TEXT NOT NULL, due TEXT NOT NULL,
     note TEXT NOT NULL, mode TEXT NOT NULL, steps TEXT NOT NULL,
-    current REAL NOT NULL, target REAL NOT NULL, unit TEXT NOT NULL
+    current REAL NOT NULL, target REAL NOT NULL, minimum REAL, unit TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS plan_changes (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT, plan_id INTEGER NOT NULL,
@@ -52,12 +53,28 @@ export function plansDB() {
         ALTER TABLE plans ADD COLUMN end_date TEXT NOT NULL DEFAULT '';
         UPDATE plans SET start_date = year || '-01-01', end_date = year || '-12-31'`);
     }
+    if (!columns.some(column => column.name === "minimum")) {
+      connection.exec("ALTER TABLE plans ADD COLUMN minimum REAL");
+      // 旧接口只能把最低目标单独放在备注首行。只转换明确带单位的整行，保留其余备注。
+      const rows = connection.prepare(`${selectPlan} WHERE mode='number' AND note LIKE '最低目标：%'`).all() as PlanRow[];
+      for (const row of rows) {
+        const line = /^最低目标：(\d+(?:\.\d+)?) ([^\r\n]+)\r?\n/.exec(row.note);
+        if (!line || line[2] !== row.unit) continue;
+        const minimum = Number(line[1]);
+        if (!(minimum > 0 && minimum < row.target)) continue;
+        const before = parsePlan(row);
+        const after = { ...before, minimum, note: row.note.slice(line[0].length), version: row.version + 1 };
+        connection.prepare("UPDATE plans SET minimum=?, note=?, version=? WHERE id=?")
+          .run(minimum, after.note, after.version, row.id);
+        record(connection, before, after, { source: "migration", memo: "将备注首行的最低目标转为分级目标" });
+      }
+    }
   }).immediate();
   db = connection;
   return db;
 }
 
-const selectPlan = `SELECT id,version,period,start_date AS start,end_date AS "end",title,category,due,note,mode,steps,current,target,unit FROM plans`;
+const selectPlan = `SELECT id,version,period,start_date AS start,end_date AS "end",title,category,due,note,mode,steps,current,target,minimum,unit FROM plans`;
 type PlanRow = Omit<Plan, "steps"> & { steps: string };
 function parsePlan(row: PlanRow): Plan {
   return { ...row, steps: JSON.parse(row.steps) };
@@ -115,18 +132,22 @@ function writePlan(plan: Plan) {
   if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(current) || current < 0) {
     throw new PlanError("目标值应大于 0，已完成量不能为负数");
   }
+  const minimum = mode === "number" ? plan.minimum ?? null : null;
+  if (minimum !== null && (!Number.isFinite(minimum) || minimum <= 0 || minimum >= target)) {
+    throw new PlanError("最低目标须大于 0 且小于最终目标");
+  }
   const values = {
     year: Number(start.slice(0, 4)), period, start, end, title, category: text(plan.category, 24, "分类"), due, note: text(plan.note, 2000, "备注"),
-    mode, steps: JSON.stringify(steps), current, target, unit: mode === "number" ? text(plan.unit, 12, "单位") : "",
+    mode, steps: JSON.stringify(steps), current, target, minimum, unit: mode === "number" ? text(plan.unit, 12, "单位") : "",
   };
   if (id === 0) {
-    const result = plansDB().prepare(`INSERT INTO plans (year,period,start_date,end_date,title,category,due,note,mode,steps,current,target,unit)
-      VALUES (@year,@period,@start,@end,@title,@category,@due,@note,@mode,@steps,@current,@target,@unit)`).run(values);
+    const result = plansDB().prepare(`INSERT INTO plans (year,period,start_date,end_date,title,category,due,note,mode,steps,current,target,minimum,unit)
+      VALUES (@year,@period,@start,@end,@title,@category,@due,@note,@mode,@steps,@current,@target,@minimum,@unit)`).run(values);
     return Number(result.lastInsertRowid);
   } else {
     const result = plansDB().prepare(`UPDATE plans SET year=@year, period=@period, start_date=@start, end_date=@end,
       title=@title, category=@category, due=@due, note=@note,
-      mode=@mode, steps=@steps, current=@current, target=@target, unit=@unit, version=version+1
+      mode=@mode, steps=@steps, current=@current, target=@target, minimum=@minimum, unit=@unit, version=version+1
       WHERE id=@id AND version=@version`).run({ ...values, id, version });
     checkVersion(result.changes);
     return id;
@@ -146,13 +167,13 @@ export function addQuantity(a: number, b: number) {
 export type ChangeInfo = { source: string; memo?: string; occurredOn?: string };
 
 // 进度流水是操作记录的子集。保留原始快照，删除目标或修改单位后仍可复盘。
-function record(before: Plan | null, after: Plan | null, info: ChangeInfo) {
+function record(connection: Database.Database, before: Plan | null, after: Plan | null, info: ChangeInfo) {
   const at = new Date().toISOString();
   const stepChanged = after && JSON.stringify(before?.steps ?? []) !== JSON.stringify(after.steps);
   const progress = after && (before ? stepChanged || before.current !== after.current || before.target !== after.target ||
-    before.unit !== after.unit || before.mode !== after.mode : after.current > 0);
+    before.minimum !== after.minimum || before.unit !== after.unit || before.mode !== after.mode : after.current > 0);
   const action = !after ? "delete" : !before ? "create" : stepChanged ? "steps" : progress ? "progress" : "update";
-  plansDB().prepare(`INSERT INTO plan_changes
+  connection.prepare(`INSERT INTO plan_changes
     (plan_id,action,source,recorded_at,occurred_on,memo,progress,before_json,after_json)
     VALUES (?,?,?,?,?,?,?,?,?)`).run((after ?? before)!.id, action, info.source, at,
       info.occurredOn ?? businessDate(at), info.memo ?? "", Number(Boolean(progress)),
@@ -163,7 +184,7 @@ export function savePlan(plan: Plan, info: ChangeInfo = { source: "web" }) {
   return plansDB().transaction(() => {
     const before = plan.id === 0 ? null : getPlan(plan.id);
     const saved = getPlan(writePlan(plan));
-    record(before, saved, info);
+    record(plansDB(), before, saved, info);
     return saved;
   }).immediate();
 }
@@ -172,6 +193,6 @@ export function deletePlan(id: number, version: number, info: ChangeInfo = { sou
   plansDB().transaction(() => {
     const before = getPlan(id);
     checkVersion(plansDB().prepare("DELETE FROM plans WHERE id=? AND version=?").run(id, version).changes);
-    record(before, null, info);
+    record(plansDB(), before, null, info);
   }).immediate();
 }

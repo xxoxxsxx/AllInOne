@@ -66,7 +66,7 @@ export function Overview({ range, now, plans }: { range: Range | null; now: numb
   const totals = planTotals(plans);
   return <section className="ui-panel plan-overview" aria-label="进度概览">
     <Progress label={range ? "目标总进度" : "所有周期的目标总进度"} value={totals.percent}
-      caption={`已完成 ${totals.completed} / ${totals.total} 个目标 · 各目标等权平均`} />
+      caption={`已完成 ${totals.completed} / ${totals.total} 个目标${totals.minimumReached ? ` · 另有 ${totals.minimumReached} 个达到最低目标` : ""} · 各目标等权平均`} />
     {timeline && <TimeProgress range={timeline} now={now} />}
   </section>;
 }

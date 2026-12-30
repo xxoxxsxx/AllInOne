@@ -16,7 +16,7 @@ export default async function PlansPage({ searchParams }: {
   const legacy = typeof year === "string" && /^[1-9]\d{3}$/.test(year);
   const range = isPeriod(period) ? periodRange(period, isDate(date) ? date : today)
     : legacy ? periodRange("year", `${year}-01-01`) : null;
-  const filter = view === "open" || view === "overdue" || view === "done" || view === "upcoming" ? view : "all";
+  const filter = view === "open" || view === "overdue" || view === "done" || view === "minimum" || view === "upcoming" ? view : "all";
   return <Plans key={`${range?.period}-${range?.start}-${filter}`} range={range} now={now} today={today}
     plans={listPlans(range, today)} view={filter} />;
 }

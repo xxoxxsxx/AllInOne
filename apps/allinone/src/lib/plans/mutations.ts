@@ -30,7 +30,7 @@ function parseStep(input: unknown) {
 }
 
 function edit(body: Body, today: string, old?: Plan): Plan {
-  fields(body, ["title", "category", "note", "period", "date", "start", "end", "due", "mode", "steps", "current", "target", "unit"]);
+  fields(body, ["title", "category", "note", "period", "date", "start", "end", "due", "mode", "steps", "current", "target", "minimum", "unit"]);
   if (!Object.keys(body).length) throw new PlanError("请提供计划字段");
   const period = body.period === undefined ? old?.period ?? "month" : body.period;
   if (!isPeriod(period)) throw new PlanError("无效的计划周期");
@@ -46,6 +46,10 @@ function edit(body: Body, today: string, old?: Plan): Plan {
   if (mode === "number" && "steps" in body) throw new PlanError("数量计划不能设置步骤");
   if (mode === "steps" && ("target" in body || "unit" in body)) throw new PlanError("步骤计划不能设置目标值或单位");
   const existing = old?.mode === mode ? old : undefined;
+  const minimum = body.minimum === undefined ? existing?.minimum ?? null : body.minimum;
+  if (minimum !== null && (mode !== "number" || typeof minimum !== "number")) {
+    throw new PlanError("仅数量计划可设置数值型 minimum，传 null 可清除");
+  }
   if (body.steps !== undefined && !Array.isArray(body.steps)) throw new PlanError("steps 必须是数组");
   const steps = body.steps === undefined ? existing?.steps ?? [] : body.steps.map(parseStep);
   const current = body.current === undefined ? (body.steps === undefined ? existing?.current ?? 0 : 0) : body.current;
@@ -62,7 +66,7 @@ function edit(body: Body, today: string, old?: Plan): Plan {
     return value;
   }
   return {
-    ...range, id: old?.id ?? 0, version: old?.version ?? 0, mode, steps, current,
+    ...range, id: old?.id ?? 0, version: old?.version ?? 0, mode, steps, current, minimum,
     target: typeof target === "number" ? target : 1, unit: text("unit", existing?.unit),
     title: text("title", old?.title), category: text("category", old?.category), note: text("note", old?.note), due: text("due", due),
   };

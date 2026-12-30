@@ -117,7 +117,7 @@ export async function homeQueue(enabled: string[], now = Date.now()) {
   });
   await collect("plans", "计划", () => {
     const rows = plansDB().prepare(`SELECT id, title, due, period, start_date AS start FROM plans
-      WHERE current < target AND due <> '' AND due < ? ORDER BY due, id`).all(date(startMs + 7 * day)) as
+      WHERE current < coalesce(minimum, target) AND due <> '' AND due < ? ORDER BY due, id`).all(date(startMs + 7 * day)) as
       { id: number; title: string; due: string; period: Period; start: string }[];
     const items = rows.map(row => ({ title: row.title, when: row.due, href: planHref(row.period, row.start, row.id) }));
     add('alert', '已逾期的计划', '/plans?view=overdue', 'red', items.filter(item => item.when < today));

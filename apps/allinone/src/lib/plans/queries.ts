@@ -42,6 +42,7 @@ function history(query: URLSearchParams, id: number | undefined, progress: boole
     const comparable = !before || (before.mode === after.mode && before.unit === after.unit);
     return { ...entry, title: after.title, previous: before?.current ?? 0, current: after.current,
       delta: comparable ? addQuantity(after.current, -(before?.current ?? 0)) : null,
+      previousMinimum: before?.minimum ?? null, minimum: after.minimum ?? null,
       target: after.target, unit: after.unit, mode: after.mode, version: after.version,
       steps: after.steps, previousSteps: before?.steps ?? [] };
   });
@@ -84,7 +85,7 @@ export function readPlans(path: string[], query: URLSearchParams, today: string)
   const q = query.get("q")?.trim().toLowerCase();
   if (period !== null && !isPeriod(period)) throw new PlanError("无效的计划周期");
   if (date !== null && (!isDate(date) || start || end)) throw new PlanError("请单独使用 date 或起止日期");
-  if (!["all", "open", "done", "overdue", "upcoming"].includes(status)) throw new PlanError("无效的状态");
+  if (!["all", "open", "minimum", "done", "overdue", "upcoming"].includes(status)) throw new PlanError("无效的状态");
   const plans = listPlans(null, today).filter(p =>
     (period === null || p.period === period) && (category === null || p.category === category) &&
     (!date || (p.start <= date && p.end >= date)) && (!start || p.end >= start) && (!end || p.start <= end) &&
