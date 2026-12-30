@@ -37,7 +37,7 @@ def scan(text, errors, warnings):
                 matches.add(label)
     for domain in EMAIL.findall(text.lower()):
         if domain not in ('users.noreply.github.com', 'noreply.github.com', 'example.com', 'example.org', 'example.net'):
-            errors.add('非匿名邮箱')
+            errors.add('内容含私人邮箱')
     for candidate in IP.findall(text):
         try:
             address = ipaddress.ip_address(candidate)
@@ -47,14 +47,18 @@ def scan(text, errors, warnings):
             warnings.add('IP 地址')
 
 
-def check(commit):
+def check(commit, owner):
     errors, warnings = set(), set()
-    identity = git('show', '-s', '--format=%an%n%cn%n%ae%n%ce', commit).splitlines()
-    if any(' ' in name.strip() or re.search(r'[\u4e00-\u9fff]{2,}', name) for name in identity[:2]):
-        warnings.add('确认提交姓名为公开昵称')
-    if any(not email.lower().endswith(('@users.noreply.github.com', '@noreply.github.com')) for email in identity[2:]):
-        errors.add('非匿名邮箱')
-    scan(git('show', '-s', '--format=%an%n%cn%n%B', commit), errors, warnings)
+    identity = git('show', '-s', '--format=%an%n%ae%n%cn%n%ce', commit).splitlines()
+    for name, email in (identity[:2], identity[2:]):
+        if (name, email) == owner:
+            continue
+        if name == owner[0]:
+            errors.add('本人署名邮箱与 Git 配置不符')
+        elif not email.lower().endswith(('@users.noreply.github.com', '@noreply.github.com')):
+            errors.add('请核对其他署名的私人邮箱')
+        scan(name, errors, warnings)
+    scan(git('show', '-s', '--format=%B', commit), errors, warnings)
     paths = git('diff-tree', '--root', '-m', '-r', '--no-commit-id', '--no-renames', '--diff-filter=AMT', '--name-only', '-z', commit)
     for path in paths.split('\0'):
         if PRIVATE_FILE.search(path):
@@ -93,7 +97,10 @@ def outgoing():
 if __name__ == '__main__':
     try:
         commits = set(outgoing())
-        passed = [check(commit) for commit in sorted(commits)]
+        owner = (git('config', '--get', 'user.name').strip(), git('config', '--get', 'user.email').strip())
+        if not all(owner) or owner[1].lower().endswith(('@users.noreply.github.com', '@noreply.github.com')):
+            sys.exit('请核对项目所有者的 Git 署名配置，已暂停推送。')
+        passed = [check(commit, owner) for commit in sorted(commits)]
         print(f'脱敏检查已扫描 {len(commits)} 个提交。', file=sys.stderr)
         sys.exit(0 if all(passed) else 1)
     except (OSError, ValueError, subprocess.CalledProcessError):
