@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, lstatSync, readFileSync, renameSync } from 'node:fs';
+import {
+  accessSync, chmodSync, closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
+  openSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import { access, link, lstat, open, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
@@ -82,13 +85,17 @@ export function notesRoot(vault: unknown) {
 // 仅接受相对仓库的路径，各级目录都不能是符号链接。
 function locate(root: string, file: string, image = false) {
   const parts = file.split('/');
-  if (!parts.every(visible) || (!image && !/\.md$/i.test(file))) throw new NotesError('笔记路径无效。');
+  if (!(image ? parts.every(visible) : notePath(file))) throw new NotesError('笔记路径无效。');
   const name = parts.pop()!;
   for (const dir of parts) {
     root = path.join(root, dir);
     if (!lstatSync(root).isDirectory()) throw new NotesError('请选择仓库中的普通文件夹。');
   }
   return path.join(root, name);
+}
+
+function notePath(file: string) {
+  return /\.md$/i.test(file) && file.split('/').every(visible);
 }
 
 async function readBytes(filename: string, limit: number) {
@@ -183,13 +190,123 @@ export async function searchAll(query: string, signal: AbortSignal) {
   return { results, unreadable, skipped };
 }
 
-// 单进程下校验与替换之间不让出事件循环，避免两个网页同时基于旧版本保存。
-function replaceNote(target: string, temp: string, expected: string) {
-  const info = lstatSync(target, { throwIfNoEntry: false });
-  if (!info?.isFile() || info.size > maxNote || version(target, readFileSync(target)) !== expected) {
-    throw new NotesError('原笔记已被修改或移走。请另存副本，或放弃本次修改并重新读取。', 409);
+// 同一进程中版本核对和随后的移动不让出事件循环。
+function requireVersion(target: string, expected: string) {
+  const conflict = () => new NotesError('原笔记已被修改或移走，请重新读取。', 409);
+  let fd: number;
+  try { fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  catch (error) {
+    if (['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')) throw conflict();
+    throw error;
   }
-  renameSync(temp, target);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size > maxNote || version(target, readFileSync(fd)) !== expected) throw conflict();
+  } finally { closeSync(fd); }
+}
+
+const trashName = '.allinone-trash';
+const trashId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type TrashEntry = { id: string; file: string; deletedAt: string; trashPath: string };
+
+function trashRoot(root: string, create = false) {
+  const dir = path.join(root, trashName);
+  if (create) {
+    try { mkdirSync(dir, { mode: 0o700 }); chmodSync(dir, 0o700); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+  }
+  const info = lstatSync(dir, { throwIfNoEntry: false });
+  if (!info) return null;
+  if (!info.isDirectory()) throw new NotesError('回收站目录无效。', 403);
+  return dir;
+}
+
+function trashEntry(dir: string, id: string): TrashEntry {
+  const entry = path.join(dir, id);
+  if (!lstatSync(entry, { throwIfNoEntry: false })?.isDirectory()) throw new NotesError('回收站条目不存在。', 404);
+  const payload = path.join(entry, 'note.md');
+  if (!lstatSync(payload, { throwIfNoEntry: false })?.isFile()) throw new NotesError('回收站笔记不存在。', 404);
+  const fd = openSync(path.join(entry, 'entry.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size > 64 * 1024) throw new NotesError('回收站记录无效。');
+    const data = JSON.parse(readFileSync(fd, 'utf8'));
+    if (typeof data?.file !== 'string' || !notePath(data.file) || typeof data.deletedAt !== 'string') {
+      throw new NotesError('回收站记录无效。');
+    }
+    return { id, file: data.file, deletedAt: data.deletedAt, trashPath: `${trashName}/${id}/note.md` };
+  } finally { closeSync(fd); }
+}
+
+export function listTrash(root: string) {
+  const dir = trashRoot(root);
+  const entries: TrashEntry[] = [];
+  let skipped = 0;
+  if (dir) for (const item of readdirSync(dir, { withFileTypes: true })) {
+    if (!item.isDirectory() || !trashId.test(item.name)) continue;
+    try { entries.push(trashEntry(dir, item.name)); }
+    catch { skipped++; }
+  }
+  return { entries: entries.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)), skipped };
+}
+
+export function trashNote(root: string, input: { file: string; version: string }): TrashEntry {
+  const { file, version: expected } = input;
+  if (typeof file !== 'string' || typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new NotesError('删除需要笔记路径和读取时返回的版本。');
+  }
+  const target = locate(root, file);
+  accessSync(root, constants.W_OK);
+  const id = randomUUID();
+  const dir = trashRoot(root, true);
+  if (!dir) throw new NotesError('无法创建回收站。', 503);
+  const entry = path.join(/* turbopackIgnore: true */ dir, id);
+  const metadata = path.join(entry, 'entry.json');
+  const deletedAt = new Date().toISOString();
+  mkdirSync(entry, { mode: 0o700 });
+  try {
+    chmodSync(entry, 0o700);
+    const fd = openSync(metadata, 'wx', 0o600);
+    try {
+      writeFileSync(fd, JSON.stringify({ file, deletedAt }));
+      fchmodSync(fd, 0o600);
+      fsyncSync(fd);
+    } finally { closeSync(fd); }
+    requireVersion(target, expected);
+    // 移动原文件保留内容和权限，回收站条目每次都用新目录。
+    renameSync(target, path.join(entry, 'note.md'));
+  } catch (error) {
+    try { unlinkSync(metadata); } catch { /* 未创建或无法清理 */ }
+    try { rmdirSync(entry); } catch { /* 保留无法清理的目录 */ }
+    throw error;
+  }
+  return { id, file, deletedAt, trashPath: `${trashName}/${id}/note.md` };
+}
+
+export function restoreNote(root: string, id: unknown) {
+  if (typeof id !== 'string' || !trashId.test(id)) throw new NotesError('回收站条目 ID 无效。');
+  accessSync(root, constants.W_OK);
+  const dir = trashRoot(root);
+  if (!dir) throw new NotesError('回收站条目不存在。', 404);
+  const { file } = trashEntry(dir, id);
+  const target = locate(root, file);
+  const entry = path.join(/* turbopackIgnore: true */ dir, id);
+  const payload = path.join(entry, 'note.md');
+  // 硬链接以原路径发布完整文件，即使有 WebDAV 客户端同时创建，也不覆盖。
+  try { linkSync(payload, target); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const current = lstatSync(target);
+    const saved = lstatSync(payload);
+    // 上次恢复后若清理失败，只在目标确实是同一个文件时重试清理。
+    if (current.dev !== saved.dev || current.ino !== saved.ino) {
+      throw new NotesError('原路径已有文件，请处理同名文件后再恢复。', 409);
+    }
+  }
+  unlinkSync(payload);
+  try { unlinkSync(path.join(entry, 'entry.json')); rmdirSync(entry); } catch { /* 原文件已经恢复 */ }
+  return { id, file };
 }
 
 export async function saveNote(root: string, input: { file: string; text: string; version: string | null }) {
@@ -222,7 +339,10 @@ export async function saveNote(root: string, input: { file: string; text: string
     } finally { await handle.close(); }
     // 硬链接发布完整的新文件，目标已存在时绝不覆盖。
     if (expected === null) await link(temp, target);
-    else replaceNote(target, temp, expected);
+    else {
+      requireVersion(target, expected);
+      renameSync(temp, target);
+    }
   } finally { await unlink(temp).catch(() => {}); }
   return { file, version: version(target, data) };
 }
