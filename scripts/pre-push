@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Check outgoing commits locally. Never print matching text or contact a service."""
+import ipaddress
+import re
+import subprocess
+import sys
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], stderr=subprocess.PIPE).decode('utf-8', 'replace')
+
+
+# High-confidence patterns block the push. Context-dependent matches need review.
+BLOCK = {
+    '手机号或身份证号': r'(?<!\d)(?:1[3-9]\d{9}|\d{6}(?:19|20)\d{2}[01]\d[0-3]\d\d{3}[\dX])(?!\d)',
+    '私钥或访问令牌': r'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[\w-]{16,}|\bAKIA[A-Z0-9]{16}\b',
+    '凭据或连接串': r'''(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^\s/]+@|\b(?:basic|bearer)\s+[\w.+/=-]{16,}|\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|token)["']?\s*[:=]\s*["'][\w.+/=-]{8,}["']''',
+    '本机用户路径': r'/(?:Users|home)/[^/\s$<]+/|\b[A-Z]:[\\/]+Users[\\/]+',
+}
+REVIEW = {
+    '姓名或证件信息': r'(?:真实姓名|姓名|护照号|证件号|身份证号|full_?name|passport)\s*["\']?\s*[:=：]|\b(?:[EGPSD]\d{8}|E[A-Z]\d{7})\b',
+    '地址或域名': r'\bhttps?://(?!localhost\b|127\.0\.0\.1\b|\[::1\]|(?:[\w-]+\.)*example\.(?:com|net|org)\b)[^\s/]+|\b(?:[\w-]+\.)+(?:com|net|org|cn|io|me|dev|app|xyz|top|cc|cloud|local|lan|home)\b',
+    '财务或个人记录': r'(?:HKD|CNY|USD|人民币|港币|入金|储蓄|体重|账单|签证|体检|订单号|银行卡号).{0,24}\d|\d[\d,.]*\s*(?:HKD|CNY|USD|万元|港币|人民币)|\b\d{4}-\d\d-\d\d\b',
+    '凭据配置': r'(?:authorization|cookie|password|passwd|secret|token|database_url|db_host|api[_-]?key)\b["\']?\s*[:=]|(?:postgres(?:ql)?|mysql|mongodb|redis|amqp)://',
+    '本机绝对路径': r'(?:[A-Z]:[\\/]|/(?:Volumes|mnt|opt|srv|volume\d+|var|private|tmp)/)',
+}
+EMAIL = re.compile(r'[\w.+-]+@([\w.-]+\.[a-z]{2,})\b', re.I)
+IP = re.compile(r'(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|(?<![\w:])[a-f\d:]*:[a-f\d:]*:[a-f\d:]+(?![\w:])', re.I)
+PRIVATE_FILE = re.compile(r'(^|/)(?:\.env(?!\.example$)(?:\.|$)|\.obsidian/|id_(?:rsa|ed25519)$)|\.(?:db|sqlite3?|db3)(?:-(?:wal|shm|journal))?$|\.(?:pem|key|p12|pfx|bak|dump)$', re.I)
+SAMPLES = re.compile(r'(^|/)(?:API\.md|test[s]?/|fixtures?/|examples?/|samples?/|.*\.(?:test|spec)\.)', re.I)
+
+
+def scan(text, errors, warnings):
+    for rules, matches in ((BLOCK, errors), (REVIEW, warnings)):
+        for label, pattern in rules.items():
+            if re.search(pattern, text, re.I):
+                matches.add(label)
+    for domain in EMAIL.findall(text.lower()):
+        if domain not in ('users.noreply.github.com', 'noreply.github.com', 'example.com', 'example.org', 'example.net'):
+            errors.add('非匿名邮箱')
+    for candidate in IP.findall(text):
+        try:
+            address = ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if not address.is_loopback and not address.is_unspecified:
+            warnings.add('IP 地址')
+
+
+def check(commit):
+    errors, warnings = set(), set()
+    identity = git('show', '-s', '--format=%an%n%cn%n%ae%n%ce', commit).splitlines()
+    if any(' ' in name.strip() or re.search(r'[\u4e00-\u9fff]{2,}', name) for name in identity[:2]):
+        warnings.add('确认提交姓名为公开昵称')
+    if any(not email.lower().endswith(('@users.noreply.github.com', '@noreply.github.com')) for email in identity[2:]):
+        errors.add('非匿名邮箱')
+    scan(git('show', '-s', '--format=%an%n%cn%n%B', commit), errors, warnings)
+    paths = git('diff-tree', '--root', '-m', '-r', '--no-commit-id', '--no-renames', '--diff-filter=AMT', '--name-only', '-z', commit)
+    for path in paths.split('\0'):
+        if PRIVATE_FILE.search(path):
+            errors.add('数据库、密钥或私有配置文件')
+        if SAMPLES.search(path):
+            warnings.add('确认 API 示例和测试数据均为虚构')
+        if re.search(r'\.(?:md|csv|sql|xlsx?|zip|tar|gz|pdf|png|jpe?g)$', path, re.I):
+            warnings.add('笔记、文档、导出文件或附件')
+        scan(path, errors, warnings)
+    patch = git('show', '--format=', '--diff-merges=first-parent', '--no-ext-diff', '--no-textconv', '--no-renames', '--unified=0', commit)
+    for line in patch.splitlines():
+        if line.startswith('+') and not line.startswith('+++ b/'):
+            scan(line[1:], errors, warnings)
+        elif line.startswith('Binary files '):
+            warnings.add('二进制内容需单独复核')
+    for label, results in [('请复核', warnings), ('阻止推送', errors)]:
+        if results:
+            print(f'{commit[:10]} {label}：{"、".join(sorted(results))}', file=sys.stderr)
+    return not errors
+
+
+def outgoing():
+    if len(sys.argv) == 1:
+        upstream = git('for-each-ref', '--format=%(upstream)', git('symbolic-ref', 'HEAD').strip()).splitlines()
+        upstream = upstream[0] if upstream else ''
+        yield from git('rev-list', 'HEAD', '--not', upstream or '--remotes=origin').splitlines()
+        return
+    for line in sys.stdin:
+        _, local, _, remote = line.split()
+        if not local.strip('0'):
+            continue
+        exclude = remote if remote.strip('0') else '--remotes=' + sys.argv[1]
+        yield from git('rev-list', local, '--not', exclude).splitlines()
+
+
+if __name__ == '__main__':
+    try:
+        commits = set(outgoing())
+        passed = [check(commit) for commit in sorted(commits)]
+        print(f'脱敏检查已扫描 {len(commits)} 个提交。', file=sys.stderr)
+        sys.exit(0 if all(passed) else 1)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        sys.exit('无法完整读取待推送历史，已暂停推送。')
